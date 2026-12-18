@@ -33,7 +33,7 @@
       <div class="eyebrow">UE 5.8 · PROJECTPBZ REPLICATION SERIES</div>
       <h1>把高速武侠战斗与 3C 拆开给你看：<em>CodePBZ</em> 系列图解</h1>
       <p class="lead">
-        这里以里程碑为单位，逐篇拆解 <strong>CodePBZ</strong> 如何在 Unreal Engine 5.8 中复刻《影之刃零》的高速 3C 手感、Motion Matching 动作匹配、分级预输入缓冲、索敌相机系统与后续核心战斗机制。
+        这里以里程碑为单位，逐篇拆解 <strong>CodePBZ</strong> 如何在 Unreal Engine 5.8（虚幻引擎 5.8，简称 <strong>UE 5.8</strong>）中复刻《影之刃零》的高速 <strong>3C</strong>（Character 角色、Control 操控、Camera 相机）手感、<strong>Motion Matching</strong>（动作匹配）机制、分级预输入缓冲、索敌相机栈与后续核心战斗系统。
       </p>
       <p class="lead" style="margin-top:12px;">
         每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
@@ -49,7 +49,7 @@
         <a href="m1/#plugins">M1 工程插件说明</a>
         <a href="m1/#movement">边缘防坠落与软碰撞 Debug</a>
         <a href="m1/#animation">18 库 Motion Matching</a>
-        <a href="m1/#camera">LazyYaw 相机栈</a>
+        <a href="m1/#camera">LazyYaw（镜头延迟偏航）相机栈</a>
       </div>
     </div>
     <div>
@@ -57,7 +57,7 @@
         <button type="button" class="photo">
           <img src="m1/media/shot_cover_combatroom.png" alt="CodePBZ CombatRoom 实机画面（M1 3C 默认靶场，关闭 Debug HUD）">
         </button>
-        <figcaption>CombatRoom 靶场实机视角（常态关闭 Debug HUD）。点击上方入口进入 M1 完整图解与 Debug 演示。</figcaption>
+        <figcaption>CombatRoom 靶场实机视角（常态关闭 Debug HUD 平视调试信息面板）。点击上方入口进入 M1 完整图解与 Debug 演示。</figcaption>
       </figure>
     </div>
   </div>
@@ -75,7 +75,7 @@
         </div>
         <h3 style="margin:4px 0;">M1：工程地基与武侠 3C 核心闭环</h3>
         <p style="font-size:15px;color:#405572;">
-          覆盖 UE 5.8 全量插件清单、ADR-03 根运动防漂移方案、输入当帧生效的 3 条转向曲线、7 种优先级朝向模式、双球体软碰撞、三射线防坠落、18 组 Motion Matching 动作库 + 6 列 Chooser 路由、分级预输入缓冲、5 曲线软锁与 Tag 优先级相机栈（含 4 段 3D Debug / 实机演示视频与 14 张 UE 编辑器实拍）。
+          覆盖 UE 5.8 全量插件清单、ADR-03（架构决策记录 03）根运动与防模型偏移方案、输入当帧生效的 3 条转向曲线、7 种优先级朝向模式、双球体软碰撞、三射线防坠落、18 组 Motion Matching 动作库 + 6 列 Chooser（条件路由表）、分级预输入缓冲、5 曲线软锁与 Tag（GameplayTag 状态标签）优先级相机栈（含 4 段 3D Debug / 实机演示视频与 14 张 UE 编辑器实拍）。
         </p>
         <a class="hub-cta" href="m1/">打开 M1 完整图解教程 →</a>
       </article>
@@ -87,7 +87,7 @@
         </div>
         <h3 style="margin:4px 0;">M2：GAS 杀气机制、四阶段 Montage 与双武器连招</h3>
         <p style="font-size:15px;color:#405572;">
-          将按同款格式拆解 <code>PBZCombatAttributeSet</code> 杀气消耗与回复机制、<code>Start/Act/Combo/Recovery</code> 四阶段通知状态机、子帧插值双刃攻击判定（开启 <code>DrawMeleeSweeps</code> 录屏）、49 招式 Montage 自动构建管线与连段中 SWT 易武变招。
+          将按同款格式拆解基于 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）构建的 <code>PBZCombatAttributeSet</code> 杀气消耗与回复机制、<code>Start/Act/Combo/Recovery</code> 四阶段 <strong>Montage</strong>（动画蒙太奇）状态机、子帧插值双刃攻击判定（开启 <code>DrawMeleeSweeps</code> 录屏）、49 招式自动构建管线与连段中 <strong>SWT</strong>（Switch Weapon Transform，易武变招）。
         </p>
       </article>
 
@@ -97,7 +97,7 @@
         </div>
         <h3 style="margin:4px 0;">M3：预判式拼刀、精准弹反与鬼步绕背</h3>
         <p style="font-size:15px;color:#405572;">
-          围绕 <code>240ms</code> 预判窗口帧通知（<code>ANS_PBZMeleeDeflectBullet</code>）、8 向招架方位与 <code>60° FOV</code> 连续拼刀特写制作图解与 Debug 判定录屏。
+          围绕 <code>240ms</code> 预判窗口帧通知（<code>ANS_PBZMeleeDeflectBullet</code>）、8 向招架方位与 <code>60° FOV</code>（Field of View，视野角度）连续拼刀特写制作图解与 Debug 判定录屏。
         </p>
       </article>
 
@@ -125,7 +125,7 @@
       <div class="card teal">
         <small class="tag">02 · UE EDITOR SHOTS</small>
         <h4>UE 5.8 编辑器配置与操作实拍</h4>
-        <p>直接截取 UE 5.8 编辑器内的 <code>PoseSearchSchema</code>、<code>PoseSearchDatabase</code>、<code>ChooserTable</code>、<code>IMC</code>、<code>DataAsset</code> 与细节面板，支持点击全图放大。</p>
+        <p>直接截取 UE 5.8 编辑器内的 <code>PoseSearchSchema</code>、<code>PoseSearchDatabase</code>、<code>ChooserTable</code>、<strong>IMC</strong>（Input Mapping Context，输入映射上下文）、<strong>DataAsset</strong>（数据资产）与细节面板，支持点击全图放大。</p>
       </div>
       <div class="card gold">
         <small class="tag">03 · 3D DEBUG VIDEOS</small>
