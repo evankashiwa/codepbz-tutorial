@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>CodePBZ 图解教程系列 · UE 5.8 动作战斗复刻</title>
+<link rel="stylesheet" href="shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="#top">
+      <span class="brand-badge">PBZ</span>
+      CodePBZ 图解教程系列
+      <span class="sub">UE 5.8 实战拆解</span>
+    </a>
+    <nav class="top-nav" aria-label="主导航">
+      <a href="#roadmap">系列目录</a>
+      <a href="#spec">教程规范</a>
+      <a href="m1/">M1 教程直达</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="intro">
+    <div>
+      <div class="eyebrow">UE 5.8 · PROJECTPBZ REPLICATION SERIES</div>
+      <h1>把高速武侠战斗与 3C 拆开给你看：<em>CodePBZ</em> 系列图解</h1>
+      <p class="lead">
+        这里以里程碑为单位，逐篇拆解 <strong>CodePBZ</strong> 如何在 Unreal Engine 5.8 中复刻《影之刃零》的高速 3C 手感、Motion Matching 动作匹配、三桶输入缓冲、索敌相机栈与后续核心战斗机制。
+      </p>
+      <p class="lead" style="margin-top:12px;">
+        每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">M1 已发布 · 武侠 3C 闭环</span>
+        <span class="chip blue">UE 5.8 · PoseSearch / Chooser / GAS</span>
+        <span class="chip teal">统一规格持续更新 M2–M5</span>
+      </div>
+      <div class="cfg-index">
+        <b>快速入口：</b>
+        <a href="m1/">进入 M1 图解教程 →</a>
+        <a href="m1/#plugins">M1 工程插件说明</a>
+        <a href="m1/#movement">防坠崖与软碰撞 Debug</a>
+        <a href="m1/#animation">18 库 Motion Matching</a>
+        <a href="m1/#camera">LazyYaw 相机栈</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="m1/media/shot_cover_combatroom.png" alt="CodePBZ CombatRoom 实机画面（M1 3C 默认靶场，关闭 Debug HUD）">
+        </button>
+        <figcaption>CombatRoom 靶场实机视角（常态关闭 Debug HUD）。点击上方入口进入 M1 完整图解与 Debug 演示。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <section id="roadmap">
+    <div class="num"><span>SERIES</span> 里程碑路线与章节入口</div>
+    <h2>按里程碑沉淀每一层战斗架构</h2>
+    <p>本系列按 CodePBZ 的开发里程碑顺序编写，所有页面共享同一套视觉排版、交互播放器与验证流程，确保从 M1 到 M5 阅读体验完全一致。</p>
+
+    <div class="hub-grid">
+      <article class="hub-card active">
+        <div class="hero-meta" style="margin-top:0;">
+          <span class="badge teal">已发布 · 可在线阅读</span>
+          <span class="badge">M0 + M1</span>
+        </div>
+        <h3 style="margin:4px 0;">M1：工程地基与武侠 3C 核心闭环</h3>
+        <p style="font-size:15px;color:#405572;">
+          覆盖 UE 5.8 全量插件清单、ADR-03 双轨锁根原理、3 条折返物理曲线、7 模式旋转栈、双球体软碰撞、三射线防坠崖、18 库 Motion Matching + 6 列 Chooser、三桶输入缓冲、5 曲线软锁与 Tag 优先级相机栈（含 4 段 3D Debug / 实机演示视频与 13 张 UE 编辑器实拍）。
+        </p>
+        <a class="hub-cta" href="m1/">打开 M1 完整图解教程 →</a>
+      </article>
+
+      <article class="hub-card planned">
+        <div class="hero-meta" style="margin-top:0;">
+          <span class="badge gold">下一篇 · M2 完成后按统一规格发布</span>
+          <span class="badge">M2</span>
+        </div>
+        <h3 style="margin:4px 0;">M2：GAS 杀气经济、四相 Montage 与双武器连招</h3>
+        <p style="font-size:15px;color:#405572;">
+          将按同款格式拆解 <code>PBZCombatAttributeSet</code> 杀气三通道经济、<code>Start/Act/Combo/Recovery</code> 四相通知状态机、亚帧插值双刃扫掠 <code>DrawMeleeSweeps</code> 录屏、49 招式 Montage 自动构建管线与连段中 SWT 易武变招。
+        </p>
+      </article>
+
+      <article class="hub-card planned">
+        <div class="hero-meta" style="margin-top:0;">
+          <span class="badge">M3 规划中</span>
+        </div>
+        <h3 style="margin:4px 0;">M3：预测式拼刀、精准弹反与鬼步绕背</h3>
+        <p style="font-size:15px;color:#405572;">
+          围绕 <code>240ms</code> 预握手帧通知（<code>ANS_PBZMeleeDeflectBullet</code>）、8 向招架方位与 <code>60° FOV</code> 连续拼刀推镜制作图解与 Debug 判定录屏。
+        </p>
+      </article>
+
+      <article class="hub-card planned">
+        <div class="hero-meta" style="margin-top:0;">
+          <span class="badge">M4 – M5 规划中</span>
+        </div>
+        <h3 style="margin:4px 0;">M4–M5：双人同步处决与同构 AI 群战导演</h3>
+        <p style="font-size:15px;color:#405572;">
+          覆盖 <code>ContextualAnimation</code> + <code>MotionWarping</code> 坡度对齐处决，以及 <code>GameplayStateTree</code> 敌人进攻令牌调度。
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section id="spec">
+    <div class="num"><span>SPEC</span> 系列统一制作标准</div>
+    <h2>每篇教程都会包含的四类硬核证据</h2>
+    <div class="card-grid cols-2">
+      <div class="card">
+        <small class="tag">01 · PLUGINS</small>
+        <h4>插件清单与项目落地用法</h4>
+        <p>逐一说明项目启用的 UE 内置/第三方/自研插件“干什么用、通用怎么用、在 CodePBZ 里怎么接进 C++ 与资产”。</p>
+      </div>
+      <div class="card teal">
+        <small class="tag">02 · UE EDITOR SHOTS</small>
+        <h4>UE 5.8 编辑器配置与操作实拍</h4>
+        <p>直接截取 UE 5.8 编辑器内的 <code>PoseSearchSchema</code>、<code>PoseSearchDatabase</code>、<code>ChooserTable</code>、<code>IMC</code>、<code>DataAsset</code> 与细节面板，支持点击全图放大。</p>
+      </div>
+      <div class="card gold">
+        <small class="tag">03 · 3D DEBUG VIDEOS</small>
+        <h4>按需开启 3D Debug 绘制录屏</h4>
+        <p>常规实机展示关闭 Debug HUD（<code>pbz.DebugHUD 0</code>）；讲解预测轨迹、悬崖射线、软碰撞球体、软锁/LazyYaw 椭圆时专门开启 3D Debug 绘制并支持 0.25× 慢放。</p>
+      </div>
+      <div class="card accent">
+        <small class="tag">04 · C++ & TELEMETRY</small>
+        <h4>可检索的真实 C++ 摘录与遥测账本</h4>
+        <p>所有章节可折叠展开真实 C++ 实现代码（标注文件路径与行号），并对照 9 阶段自动化验收 JSON 的实测指标。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ Tutorial Series · Built with UE 5.8 · Hosted on GitHub Pages</span>
+  <a href="m1/">立即阅读 M1 教程 →</a>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="全文检索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节或关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="shared/tutorial.js"></script>
+</body>
+</html>

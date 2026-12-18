@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>M1 图解教程 · CodePBZ 工程地基与武侠 3C 核心闭环（UE 5.8）</title>
+<link rel="stylesheet" href="../shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../" title="返回系列总览">
+      <span class="brand-badge">M1</span>
+      CodePBZ 图解教程
+      <span class="sub">工程地基与武侠 3C 闭环</span>
+    </a>
+    <nav class="top-nav" aria-label="章节导航">
+      <a href="#overview">导读</a>
+      <a href="#plugins">01 插件总览</a>
+      <a href="#foundation">02 地基与锁根</a>
+      <a href="#movement">03 曲线移动</a>
+      <a href="#animation">04 运动匹配</a>
+      <a href="#input">05 输入缓冲</a>
+      <a href="#camera">06 索敌相机</a>
+      <a href="#appendix">附录验收</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="catalogOpen">目录</button>
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ==================== 导读 ==================== -->
+  <div class="intro" id="overview">
+    <div>
+      <div class="eyebrow">MILESTONE 0 + MILESTONE 1 · UE 5.8 实战拆解</div>
+      <h1>高速武侠 3C 是怎么炼成的：<em>CodePBZ M1</em> 全链路图解</h1>
+      <p class="lead">
+        在动作游戏里，“手感”不是玄学。它由 <strong>第 0 帧介入的折返物理曲线</strong>、<strong>零漂移双轨 Root Motion</strong>、<strong>18 库精准隔离的 Motion Matching</strong>、<strong>三桶动作预输入缓冲</strong>，以及<strong>防甩头的椭圆 LazyYaw 相机栈</strong>共同决定。
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        本篇面向希望看懂底层实现的开发者：从项目用到的 UE 5.8 插件讲起，结合编辑器实拍配置、<strong>3D Debug 实时绘制录屏</strong>与 C++ 源码摘录，完整拆解 M0 + M1 的每一个模块。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">18 PoseSearchDB · 639 序列 · 40,541 帧</span>
+        <span class="chip blue">98 原生 GameplayTags · 3 桶输入缓冲</span>
+        <span class="chip teal">9 阶段 32 项自动化实机全过</span>
+      </div>
+      <div class="cfg-index">
+        <b>直达关键演示：</b>
+        <a href="#plugins">UE 插件怎么用</a>
+        <a href="#adr03">ADR-03 双轨锁根</a>
+        <a href="#demo-ledge">防坠崖与软碰撞 Debug 视频</a>
+        <a href="#demo-traj">预测轨迹 Debug 视频</a>
+        <a href="#chooser-sim">Chooser 18 行模拟器</a>
+        <a href="#demo-camera">LazyYaw 椭圆相机 Debug 视频</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="media/shot_cover_combatroom.png" alt="CodePBZ 默认靶场 CombatRoom 实机画面（主角魂穿唐横刀面对三名人形枪兵，常态关闭 Debug HUD）">
+        </button>
+        <figcaption><code>/Game/Maps/CombatRoom</code> 实机开局画面（常态演示遵循规范关闭左上角 Debug HUD，仅保留软锁黄色 V 形提示）。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <section id="pipeline">
+    <div class="num"><span>OVERVIEW</span> 单帧执行流水线与靶场拓扑</div>
+    <h2>一帧之内：输入如何经过 3C 管线变成屏幕姿态</h2>
+    <p>
+      UE 默认的 Actor/Component Tick 顺序并不保证 <code>CharacterMovementComponent</code> 先于 <code>AnimInstance</code> 更新。<code>CodePBZ</code> 在角色构造函数中显式调用 <code>CharMesh-&gt;AddTickPrerequisiteComponent(MoveComp)</code>，把一帧的因果链严格锁死为“先算物理与朝向，再算轨迹与动作匹配，最后在物理后更新相机”。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图解 · CodePBZ M1 单帧 3C 数据流向（GameThread → PostPhysics）</span>
+        <small>点击章节标题可直接跳转对应原理与录屏</small>
+      </div>
+      <div class="flowgrid">
+        <div>
+          <small>01 · INPUT</small>
+          <b><a href="#input">IMC 栈与三桶缓冲</a></b>
+          <span><code>UPBZInputComponent</code> 接收轴与触发器事件；<code>Actions / Combos / InterruptLower</code> 三桶仲裁。</span>
+        </div>
+        <div>
+          <small>02 · CMC TICK</small>
+          <b><a href="#movement">折返曲线与防坠崖</a></b>
+          <span>读取 <code>PendingInput</code> 在第 0 帧算 3 条物理曲线，完成旋转栈、软碰撞排斥与 3 射线防坠崖。</span>
+        </div>
+        <div>
+          <small>03 · ANIM UPDATE</small>
+          <b><a href="#animation">轨迹预测与 Chooser</a></b>
+          <span><code>UPBZAnimInstance</code> 同步未来转角朝向生成 <code>TransformTrajectory</code>，经 18 行 Chooser 路由。</span>
+        </div>
+        <div>
+          <small>04 · ANIM EVAL</small>
+          <b><a href="#animation">四级原生求值图</a></b>
+          <span>6 层 BlendStack 混合与 RefPose 锁根 → 4 帧历史 → <code>UpperBody</code> 分层 → <code>DefaultSlot</code> 闪避覆盖。</span>
+        </div>
+        <div>
+          <small>05 · POST PHYSICS</small>
+          <b><a href="#camera">索敌与相机栈</a></b>
+          <span><code>TG_PostPhysics</code> 内执行 60Hz 子步 lag、<code>130×90 cm</code> 椭圆 LazyYaw、40° 防遮挡与防穿墙。</span>
+        </div>
+      </div>
+      <div class="figcap">
+        注：<code>APBZPlayerCharacter</code> 位于 <code>Source/CodePBZ/Character/PBZPlayerCharacter.cpp</code>，通过 <code>AddTickPrerequisiteComponent</code> 消除经典 1 帧动画滞后问题。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_combatroom_viewport.png" alt="UE 5.8 编辑器中打开的 CombatRoom 关卡视口、Outliner 与 World Settings">
+        </button>
+        <figcaption><strong>UE 编辑器 · CombatRoom 靶场与 Outliner：</strong>70m×70m 哑光棋盘格地板、<code>PBZHeroStart</code>、4 名直立 <code>SpearMan_Purple</code> 靶桩与右侧 <code>World Settings</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_content_browser_pbz.png" alt="UE 5.8 Content Browser 展示 /Game/PBZ/Animation/Locomotion 下的 PoseSearch 与 Chooser 资产">
+        </button>
+        <figcaption><strong>UE 编辑器 · Content Browser（<code>/Game/PBZ/</code>）：</strong>所有 M1 资产由 C++ Builder + Python 无头流水线一键生成，并集中存放于 <code>/Game/PBZ/</code> 下。</figcaption>
+      </figure>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>CombatRoom 靶场核心测试点位（<code>DA_ScenarioLayout_CombatRoom</code>）<span>与 9 阶段自动化验证一一对应</span></caption>
+        <thead>
+          <tr><th>场景元素 / ActorTag</th><th>世界坐标 / 规模</th><th>测试目的与验证机制</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>ArenaMainFloor</code></td><td class="numcol">70m × 70m, Z = 0</td><td>780 cm/s 疾跑、180° 折返急停、三姿态热切与空手潜行下蹲测试区</td></tr>
+          <tr><td><code>LedgeTestElevatedPlatform</code> &amp; <code>Ramp</code></td><td class="numcol">(-1400, 0), 顶面 +260 cm</td><td>21° 上台斜坡 + 超出 140 cm 落差阈值的悬崖，验证全速冲刺与 Root Motion 闪避钳制</td></tr>
+          <tr><td><code>PBZHeroStart</code></td><td class="numcol">(-180, 0, 96), Yaw 0°</td><td>开局直面三名敌兵，形成软锁切换与 <code>Combat.Group</code> 群战构图</td></tr>
+          <tr><td><code>SpearMan_Patrol_Center</code></td><td class="numcol">(640, 0, 98)</td><td><code>LinearPatrol</code>（半跨度 320 cm），验证 <code>PlayRate</code> 与真实根位移 1:1 步幅同步</td></tr>
+          <tr><td><code>SpearMan_Orbit_FlankLeft</code></td><td class="numcol">(860, -420, 98)</td><td><code>OrbitCircle</code>（半径 250 cm）+ <code>AI.Threat.Attacking</code> 标签脉冲，测试群战威胁权重</td></tr>
+          <tr><td><code>SpearMan_Stationary_FlankRight</code></td><td class="numcol">(820, 390, 98)</td><td>原地站桩 + 威胁脉冲，兼用于贴身 &lt;140 cm 40° 防遮挡侧偏与双球体软碰撞压测</td></tr>
+          <tr><td><code>SpearMan_Platform_Guard</code></td><td class="numcol">(-1560, -180, 358)</td><td>位于主角正后方高台，验证 <code>IsTargetInCameraView</code> 100% 拒绝镜头外起锁与切锁</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 01 插件总览 ==================== -->
+  <section id="plugins">
+    <div class="num"><span>01</span> 项目插件全解析：干什么 · 怎么用 · 项目里怎么接</div>
+    <h2>UE 5.8 官方插件、资产导入器与 M1–M5 能力地图</h2>
+    <p>
+      通过逆向分析原作 <code>ProjectPBZ</code> 客户端模块依赖，<code>CodePBZ.uproject</code> 共启用了 <strong>36 项内置/项目级插件</strong>。这里不罗列干瘪名单，而是把插件分为“M1 正在运行的核心插件”、“导入/自动化/调试插件”与“为 M2–M5 预置的战斗扩展插件”三类，讲清楚每个插件<strong>是干什么的、UE 里常规怎么用、CodePBZ 具体怎么用到了</strong>。
+    </p>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_plugins_manager.png" alt="UE 5.8 Plugins 窗口展示已启用的 Animation Locomotion Library、Animation Warping 等动画插件">
+        </button>
+        <figcaption><strong>UE 编辑器 · Edit → Plugins：</strong>在 <code>CodePBZ.uproject</code> 中直接勾选启用所需的动画、输入、GAS 与导入插件。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_project_settings_tags.png" alt="UE 5.8 Project Settings 中 Project - GameplayTags 配置面板">
+        </button>
+        <figcaption><strong>UE 编辑器 · Project Settings → GameplayTags：</strong>与 C++ <code>PBZGameplayTags.h</code> 原生宏共同维护 98 项核心状态与输入标签。</figcaption>
+      </figure>
+    </div>
+
+    <h3>1.1 M1 核心运行时插件（当前已深度接入 C++ 与资产）</h3>
+    <div class="data-table">
+      <table>
+        <caption>M1 阶段实际驱动 3C 闭环的 7 组核心插件<span>配置位于 CodePBZ.uproject 与 CodePBZ.Build.cs</span></caption>
+        <thead>
+          <tr><th>插件名</th><th>它是干什么的</th><th>UE 里通用怎么用</th><th>CodePBZ M1 里怎么用到了</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong><code>PoseSearch</code></strong><br><span class="badge">Motion Matching</span></td>
+            <td>UE 5 官方动作匹配引擎：根据历史与预测轨迹/骨骼特征在 PCA KD-Tree 中实时检索最佳动画帧。</td>
+            <td>创建 <code>UPoseSearchSchema</code>（定义轨迹/骨骼通道）→ 建 <code>UPoseSearchDatabase</code> 放入动画 → 在 AnimBP 用 Motion Matching 节点。</td>
+            <td>由 C++ Builder 生成 <code>PSS_Hun_Locomotion</code>、<code>PSNS_Hun_Locomotion</code> 和 <strong>18 个细分子库</strong>（639 序列 / 40,541 帧）；在原生 C++ <code>FAnimNode_PBZMotionMatchingPlayer</code> 中直接调用 <code>UPoseSearchLibrary::MotionMatch</code> 驱动 6 层混合栈。</td>
+          </tr>
+          <tr>
+            <td><strong><code>MotionTrajectory</code></strong><br><span class="badge">轨迹生成</span></td>
+            <td>根据 <code>CharacterMovementComponent</code> 的速度、加速度和转向率，计算历史 + 未来预测轨迹（<code>FTransformTrajectory</code>）。</td>
+            <td>在角色或 AnimBP 中调用 <code>UPoseSearchTrajectoryLibrary::PoseSearchGenerateTransformTrajectory</code>。</td>
+            <td><code>UPBZAnimInstance::NativeUpdateAnimation()</code> 每帧生成 10 帧历史 + 8 帧预测轨迹；静止时强制 <code>MaxControllerYawRate=0</code> 解耦镜头，移动时用 <code>PredictActorYawAtFutureTime</code> 覆写未来朝向，保证转身方向 1:1 同步。</td>
+          </tr>
+          <tr>
+            <td><strong><code>BlendStack</code></strong><br><span class="badge">混合栈</span></td>
+            <td>为 Motion Matching 选出的连续动作片段提供高性能多通道交叉混合播放器，支持镜像表与单次播放率调节。</td>
+            <td>作为 AnimGraph 节点接在 Motion Matching 输出后，管理多条并行渐隐的 <code>AnimPlayer</code>。</td>
+            <td><code>FAnimNode_PBZMotionMatchingPlayer</code> 直接继承 C++ <code>FAnimNode_BlendStack_Standalone</code>（<code>MaxActiveBlends=6</code>），统一承载地面 Motion Matching 切换与 3 阶段跳跃 <code>BlendTo</code> 覆盖。</td>
+          </tr>
+          <tr>
+            <td><strong><code>Chooser</code></strong><br><span class="badge">条件路由表</span></td>
+            <td>数据驱动的多维条件路由表（替代庞大难维护的 StateMachine 状态连线），根据 Tag 与布尔值选择资产或数据库列表。</td>
+            <td>创建 <code>UChooserTable</code> 资产，配置输入列（Tag/Bool/Float）与输出列，在 AnimBP 或蓝图中 Evaluate。</td>
+            <td>生成 6 列 18 行 <code>CHT_Hun_Locomotion</code>，按姿态 Tag、空中、防御架势、静止、硬锁横移、下蹲 6 个条件动态把搜索范围精确路由到 18 个 <code>PSD_*</code> 数据库之一。</td>
+          </tr>
+          <tr>
+            <td><strong><code>EnhancedInput</code></strong><br><span class="badge">增强输入</span></td>
+            <td>UE 5 现代输入系统：将物理按键映射为逻辑 <code>UInputAction</code>，支持上下文压栈（<code>IMC</code>）、修饰器与自定义触发器。</td>
+            <td>创建 <code>IA_*</code> 与 <code>IMC_*</code>，通过 <code>UEnhancedInputLocalPlayerSubsystem</code> 添加/移除上下文并绑定回调。</td>
+            <td>配置 <code>DefaultInputComponentClass=UPBZInputComponent</code>；编写 <code>UPBZInputModeLocalPlayerSubsystem</code> 按 Tag 优先级管理 IMC 栈；自研 <code>UPBZHoldAndReleaseEarlyTrigger</code>（0.24s 闪避 / 0.40s 切刀）与 <code>UPBZCooldownTrigger</code>（0.50s 防下蹲连点）。</td>
+          </tr>
+          <tr>
+            <td><strong><code>GameplayAbilities</code></strong><br>+ <code>GameplayTagsToolset</code><br>+ <code>GASToolsets</code><br><span class="badge teal">GAS 地基</span></td>
+            <td>Epic 官方动作技能框架（GAS）：统一管理技能（GA）、属性（AttributeSet）、效果（GE）与层级标签（GameplayTags）。</td>
+            <td>在角色挂接 <code>UAbilitySystemComponent</code>，在 Project Settings 注册标签并激活技能/触发 GameplayCue。</td>
+            <td>M1 在 <code>APBZCharacterBase</code> 装配同构 <code>ASC</code>，在 <code>PBZGameplayTags.h</code> + <code>DefaultGameplayTags.ini</code> 注册 <strong>98 项原生 Tag</strong>，并在 <code>DefaultGame.ini</code> 收敛 <code>GameplayCueNotifyPaths</code> 消除 PIE 卡顿；M2 将直接在其上落地杀气属性与技能。</td>
+          </tr>
+          <tr>
+            <td><strong><code>CommonUI</code></strong><br><span class="badge">跨端视口</span></td>
+            <td>支持手柄与键鼠无缝焦点切换的通用 UI 框架，也是 Lyra / ProjectPBZ 的界面与输入路由底座。</td>
+            <td>将 <code>GameViewportClientClassName</code> 设为 <code>CommonGameViewportClient</code> 并用 <code>CommonActivatableWidget</code> 搭建菜单。</td>
+            <td><code>DefaultEngine.ini</code> 已配置 <code>CommonGameViewportClient</code> 统一处理视口输入捕获，目前 M1 由轻量化 <code>APBZCombatDebugHUD</code> 绘制锁定准星与遥测，后续 M5 正式 HUD 直接接入。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>1.2 资产导入、无头自动化与帧级调试插件</h3>
+    <div class="card-grid">
+      <div class="card">
+        <small class="tag">PROJECT PLUGIN · 资产导入</small>
+        <h4><code>UEFormat</code>（项目级插件）</h4>
+        <p><strong>干什么：</strong>读取从原作《影之刃零》提取出的 <code>.uemodel</code> / <code>.ueanim</code> 专有格式模型与动画文件。</p>
+        <p style="margin-top:8px;"><strong>项目用法：</strong>放置于 <code>UnrealProject/Plugins/UEFormat/</code>（TargetAllowList 仅限 Editor），配合 <code>Scripts/</code> 批量导入主角 <code>Hun_Skin</code>、武器网格与 994 条现役动画序列。</p>
+      </div>
+      <div class="card teal">
+        <small class="tag">BUILT-IN · 无头管线</small>
+        <h4><code>PythonScriptPlugin</code> + <code>EditorScriptingUtilities</code></h4>
+        <p><strong>干什么：</strong>允许在 UE 编辑器或命令行无头模式下用 Python 脚本创建/修改/保存资产与关卡。</p>
+        <p style="margin-top:8px;"><strong>项目用法：</strong>驱动 <code>ue_configure_pbz_root_motion.py</code>（985 条动画锁根）与 <code>ue_build_m1_3c_assets.py</code>（PoseSearch / Chooser / 相机 / 输入 / <code>CombatRoom</code> 一键重建）。</p>
+      </div>
+      <div class="card gold">
+        <small class="tag">BUILT-IN · 帧级回放</small>
+        <h4><code>GameplayInsights</code> + <code>JsonBlueprintUtilities</code></h4>
+        <p><strong>干什么：</strong>集成 Unreal Insights 与 <strong>Rewind Debugger</strong>，可在时间轴上逐帧回看骨骼姿态、PoseSearch 候选帧打分、Chooser 命中行与 GAS 标签。</p>
+        <p style="margin-top:8px;"><strong>项目用法：</strong>排查 180° 折返抽搐、Trajectory 偏航角与 Chooser 路由跳变的核心回放工具。</p>
+      </div>
+    </div>
+
+    <h3>1.3 为 M2–M5 战斗与 AI 预先启用的官方插件（路线图）</h3>
+    <details>
+      <summary>展开查看其余 22 项已启用插件的职责与后续里程碑归属（M2–M5）</summary>
+      <div class="data-table" style="margin-top:12px;">
+        <table>
+          <thead><tr><th>领域</th><th>已启用插件</th><th>用途与目标里程碑</th></tr></thead>
+          <tbody>
+            <tr><td><strong>M2–M4 近战位移与同步演出</strong></td><td><code>MotionWarping</code>, <code>ContextualAnimation</code>, <code>AnimationWarping</code>, <code>AnimationLocomotionLibrary</code>, <code>AnimationLayering</code>, <code>AnimationBudgetAllocator</code></td><td><code>MotionWarping</code> 已在 <code>APBZCharacterBase</code> 挂载，用于 M2 攻击追击吸附与 M4 <code>ContextualAnimation</code> 双人同步处决；<code>AnimationBudgetAllocator</code> 控制群战动画预算。</td></tr>
+            <tr><td><strong>模块化与数据驱动</strong></td><td><code>ModularGameplay</code>, <code>GameFeatures</code>, <code>DataRegistry</code>, <code>WorldConditions</code>, <code>TargetingSystem</code>, <code>AbilitySystemGameFeatureActions</code></td><td>支撑 Lyra 风格组件动态注入与数据表驱动招式/条件配置。</td></tr>
+            <tr><td><strong>IK 与物理受击表现</strong></td><td><code>IKRig</code>, <code>FullBodyIK</code>, <code>ControlRig</code>, <code>ControlRigSpline</code>, <code>ControlRigPhysics</code>, <code>PhysicsControl</code>, <code>DeformerGraph</code></td><td>全身 IK 脚步贴地、武器碰撞与受击物理摆动反馈。</td></tr>
+            <tr><td><strong>M5 敌人 AI 与表现层</strong></td><td><code>StateTree</code>, <code>GameplayStateTree</code>, <code>StateTreeToolset</code>, <code>SmartObjects</code>, <code>GameplayCameras</code>, <code>TemplateSequence</code>, <code>Niagara</code>, <code>NiagaraUIRenderer</code>, <code>Metasound</code>, <code>WaveTable</code>, <code>AudioSynesthesia</code>, <code>HairStrands</code></td><td>枪兵 AI 行为状态树、<code>CombatRoom</code>《赤黑传承》音频与后续刀光粒子/镜头震动。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== 02 工程地基与 ADR-03 ==================== -->
+  <section id="foundation">
+    <div class="num"><span>02</span> 工程地基、敌我同构角色与 ADR-03 双轨锁根</div>
+    <h2>一套共享基类 + 一个解决三大管线冲突的锁根法则</h2>
+    <p>
+      动作游戏最怕后期加敌人受击、拼刀或处决时发现“主角和怪不是同一个组件体系”。<code>CodePBZ</code> 从 M0 就确定了<strong>敌我同构角色基类</strong>（<code>APBZCharacterBase</code>）与 <strong>98 项强类型原生 GameplayTags</strong>，并用 <strong>ADR-03 双轨锁根原则</strong>彻底解决 Root Motion 与 Motion Matching 冲突。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 敌我同构类层级与核心组件装配</span>
+        <small>PBZCharacterBase → Player / NPC</small>
+      </div>
+      <div class="flowgrid cols-3">
+        <div>
+          <small>BASE · APBZCharacterBase</small>
+          <b>共享同构底座</b>
+          <span>默认将 CMC 替换为 <code>UPBZCharacterMovementComponent</code>；自带 <code>ASC</code>、<code>MotionWarpingComponent</code>、姿态 Tag 容器、胶囊体/网格忽略 <code>ECC_Camera</code>，并强制 <code>Mesh</code> 在 <code>CMC</code> 之后 Tick。</span>
+        </div>
+        <div>
+          <small>PLAYER · APBZPlayerCharacter</small>
+          <b>主角专属外设</b>
+          <span><code>Hun_Skin</code> + <code>Hun_Hair</code>（<code>LeaderPose</code>）+ 5 个武器/刀鞘 Socket 网格；挂载 <code>UPBZCameraComponent</code>、<code>UPBZTargetingComponent</code>、<code>UPBZInputBufferComponent</code>、<code>UPBZDodgeComponent</code>。</span>
+        </div>
+        <div>
+          <small>NPC · APBZNPCCharacter</small>
+          <b>枪兵靶桩（1:1 步幅）</b>
+          <span><code>SpearMan_Purple</code> + <code>SpearMan_Weapon</code>，编辑器下序列化 <code>SpearMan_Battle_Idle</code> 直立待机；运行时测量序列真实根速度动态缩放 <code>PlayRate</code> 杜绝滑步。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_skeleton_sockets.png" alt="UE 5.8 Skeleton 编辑器展示 Hun_Skin_Skeleton 的骨骼树与 Socket 搜索过滤结果">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>Hun_Skin_Skeleton</code>：</strong>筛选 <code>Socket</code> 可见背面刀鞘插槽（<code>Pt_TangBlade_Back_Socket</code> 等），与手部 <code>weapon_r_Socket</code> / <code>weapon_l_Socket</code> 配合实时显隐切换武器。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_anim_rootmotion_cfg.png" alt="UE 5.8 动画序列编辑器 Asset Details 显示 EnableRootMotion、RefPose 与 ForceRootLock">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>Hun_TangBlade_Run_Fwd_Loop</code> Asset Details：</strong>筛选 <code>Root</code> 可直接确认 ADR-03 配置：<code>Enable Root Motion = true</code>、<code>Root Motion Root Lock = Ref Pose</code>、<code>Force Root Lock = true</code>。</figcaption>
+      </figure>
+    </div>
+
+    <h3 id="adr03">为什么同时勾选 <code>EnableRootMotion</code> 和 <code>ForceRootLock (RefPose)</code>？</h3>
+    <p>
+      这是 M0 最核心的工程决策（<strong>ADR-03</strong>）。从原客户端提取的 <strong>985 条现役动画</strong>中，有 <strong>966 条</strong>本身带有根骨骼位移/旋转（经 30Hz 扫描：最大位移 ≥ 1.5 cm 或旋转 ≥ 3.0°）。如果只开 <code>EnableRootMotion</code> 而不开 <code>ForceRootLock</code>，在 UE 5.8 的 <code>RootMotionFromMontagesOnly</code> 模式下会立刻引发两大灾难：常规移动时网格体相对胶囊体往前“飘”并在松手时拉回；PoseSearch 采样器更会把根位移算两遍（<strong>2× 双倍误差</strong>）！
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>原理图 · ADR-03 双轨锁根如何同时满足三套 UE 5.8 动画管线</span>
+        <small>985 条现役动画：966 启用 Root Motion + 全量 ForceRootLock = RefPose</small>
+      </div>
+      <div class="flowgrid cols-3">
+        <div>
+          <small>管线 A · 全身 MONTAGE</small>
+          <b>闪避 / 连招 / 处决</b>
+          <span><code>Montage</code> 检查 <code>bEnableRootMotion</code> 后调用 <code>ExtractRootTrackTransform_Lockless()</code>（无视 <code>bForceRootLock</code>），完整提取根位移推进胶囊体。</span>
+        </div>
+        <div>
+          <small>管线 B · ANIMGRAPH 常规移动</small>
+          <b>自由跑 / 锁定横移 / 下蹲</b>
+          <span>在 <code>RootMotionFromMontagesOnly</code> 下，BlendStack 传 <code>bExtractRootMotion = false</code>，<code>bForceRootLock = true</code> 把 <code>Bone 0</code> 死锁在原点（实测 <strong>0.00 cm 漂移</strong>）。</span>
+        </div>
+        <div>
+          <small>管线 C · POSESEARCH 索引器</small>
+          <b>KD-Tree 特征构建</b>
+          <span>采样器用 <code>ExtractRootTransform()</code> 单独提取 1× 根轨迹，同时用 <code>bForceRootLock</code> 将局部骨骼锁定在原点，彻底消除 2× 根位移错位。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout teal">
+      <b>98 项原生 GameplayTags 一览：</b>全部标签在 C++ <code>PBZGameplayTags.h</code> 声明并与 <code>DefaultGameplayTags.ini</code> 同步，覆盖 8 大命名空间：<code>CharacterState.*</code>（20）、<code>Ability.Action.*</code>（11）、<code>Input.*</code>（27）、<code>Weapon.*</code>（9）、<code>CameraType.*</code>（7）、<code>RotationMode.*</code>（7）、<code>Deflect.*</code>（13）、<code>AI.*</code>（4）。
+    </div>
+
+    <details class="source" id="src-foundation">
+      <summary>PBZCharacterBase.cpp (L25–48) · 敌我同构构造与 Tick 顺序锁</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Character/PBZCharacterBase.cpp · L25–48</div>
+      <pre><code>APBZCharacterBase::APBZCharacterBase(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass&lt;UPBZCharacterMovementComponent&gt;(ACharacter::CharacterMovementComponentName))
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	// Always tick CMC (Velocity, Acceleration, PhysicsRotation & CommittedPivotTurnSign)
+	// BEFORE SkeletalMesh / UPBZAnimInstance evaluates TransformTrajectory and PoseSearch!
+	if (USkeletalMeshComponent* CharMesh = GetMesh())
+	{
+		if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+		{
+			CharMesh-&gt;AddTickPrerequisiteComponent(MoveComp);
+		}
+		CharMesh-&gt;SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule-&gt;SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
+
+	AbilitySystemComponent = CreateDefaultSubobject&lt;UPBZAbilitySystemComponent&gt;(TEXT("AbilitySystemComponent"));
+	MotionWarpingComponent = CreateDefaultSubobject&lt;UMotionWarpingComponent&gt;(TEXT("MotionWarpingComponent"));
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 03 高速曲线移动、旋转栈、软碰撞与防坠崖 ==================== -->
+  <section id="movement">
+    <div class="num"><span>03</span> 高速曲线移动、7 模式旋转栈、软碰撞与防坠崖</div>
+    <h2>第 0 帧介入的三条折返物理曲线，让 780 cm/s 急停只有 6.6 cm</h2>
+    <p>
+      默认 UE <code>CharacterMovementComponent</code> 在高速奔跑时突然 180° 反向输入，会产生明显的“溜冰滑步”。<code>UPBZCharacterMovementComponent</code> 在 <code>Super::TickComponent</code> 消费输入之前，直接读取 <code>GetPendingMovementInputVector()</code> 计算当前水平速度与期望方向的夹角 <code>[0°..180°]</code>，在<strong>第 0 帧</strong>实时求值三条 <code>FRuntimeFloatCurve</code>。
+    </p>
+
+    <div class="data-table">
+      <table>
+        <caption>步态移速表与折返角速度动态曲线（<code>UPBZCharacterMovementComponent</code>）<span>实测冲刺松手制动滑行仅 6.6 cm</span></caption>
+        <thead>
+          <tr><th>物理参数 / 曲线</th><th>0°（直行）</th><th>60°（微调）</th><th>110°–120°</th><th>150°</th><th>180°（急停折返）</th><th>核心效果</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>GroundFrictionAngleRateCurve</code></td><td class="numcol">8.5</td><td class="numcol">10.5</td><td class="numcol">16.0</td><td class="numcol">23.0</td><td class="numcol"><strong>28.0</strong></td><td>大角度折返瞬间猛增地面摩擦刹停侧滑</td></tr>
+          <tr><td><code>MaxAccelerationAngleRateCurve</code></td><td class="numcol">2400</td><td class="numcol">2900</td><td class="numcol">3800</td><td class="numcol">4700</td><td class="numcol"><strong>5400</strong></td><td>反方向起步立刻建立推力，配合 <code>Turn_180</code> 出脚</td></tr>
+          <tr><td><code>RotationRateAngleRateCurve</code></td><td class="numcol">450°/s</td><td class="numcol">500°/s</td><td class="numcol">545°/s</td><td class="numcol">—</td><td class="numcol"><strong>585°/s</strong></td><td>匹配 ~0.32s 转身动画时长，杜绝脚底转盘瞬转</td></tr>
+          <tr><td><strong>5 档步态移速</strong></td><td colspan="6"><code>Crouch = 190 cm/s</code> · <code>Walk = 235 cm/s</code> · <code>Stance(防御架势) = 300.0 cm/s</code> · <code>Jog = 540 cm/s</code> · <code>Sprint = 780 cm/s</code>（松手制动 <code>BrakingDecelerationWalking = 4200</code> / <code>BrakingFriction = 18.0</code>）</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_movement_curves_cfg.png" alt="UE 5.8 编辑器选中 PBZPlayerCharacter 展示组件与移动配置">
+        </button>
+        <figcaption><strong>UE 编辑器 · 角色实例与移动组件：</strong>在关卡选中 <code>PBZPlayerCharacter</code> 可查看 <code>PBZCameraRig</code>、<code>CapsuleComponent</code> 与 <code>UPBZCharacterMovementComponent</code> 的物理参数。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_hero_config_da.png" alt="UE 5.8 DataAsset 编辑器打开 DA_HeroConfig_Hun 展示 Core 与 Input 配置汇总">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_HeroConfig_Hun</code>：</strong>将角色网格、动画集、默认 IMC、输入绑定、相机预设与闪避/拔刀序列统一收敛于单份主数据资产，消除运行时同步加载卡顿。</figcaption>
+      </figure>
+    </div>
+
+    <h3>3.1 7 模式优先级旋转修饰器栈 &amp; 半球锁定（防 180° 转身抽搐）</h3>
+    <p>
+      <code>PhysicsRotation()</code> 完全被 <code>RotationModifierStack</code>（按 <code>Priority</code> 升序排列，栈顶生效）接管：自由跑动为 <code>OrientToInput</code>（Priority 0），硬锁定压入 <code>LockTarget</code>（Priority 10，静止时双脚钉地 <strong>0.00° 漂移</strong>，移动时 720°/s 面向目标四向横移，全速冲刺允许沿轨迹朝向），并预留了 M2 出招追向 <code>FocusTargetOrInput (800°/s)</code> 与 M3 拼刀/鬼步 <code>InternalDeflect / InternalPerfectDodge (1440°/s)</code>。当折返角超过 <strong>112°</strong> 时，<code>CommittedPivotTurnSign</code> 锁定左/右转身半球直到夹角收敛至 <strong>&lt; 36°</strong>，防止 180° 折返中途左右摇摆。
+    </p>
+
+    <h3>3.2 双采样点软碰撞 &amp; 前向三射线扇形防坠崖（附 3D Debug 实录）</h3>
+    <div class="card-grid cols-2">
+      <div class="card">
+        <small class="tag">SOFT COLLISION · 贴身不卡死</small>
+        <h4><code>pelvis (42 cm)</code> + <code>spine_03 (46 cm)</code> 双球体排斥</h4>
+        <p>每帧扫描半径 180 cm 内的 <code>ECC_Pawn</code>，依据双方骨盆与胸椎采样球穿透比例和 <code>PushLevel / AntiPushLevel</code> 计算柔性侧向排斥速度（上限 <code>400 cm/s</code>），再经过一次悬崖防坠钳制，防止被小怪挤下高台。</p>
+      </div>
+      <div class="card accent">
+        <small class="tag">LEDGE PROTECTION · 双入口钳制</small>
+        <h4><code>0° / ±28°</code> 三射线动态前瞻探测</h4>
+        <p>同时挂载在常规跑动 <code>CalcVelocity</code> 与闪避 <code>ConstrainAnimRootMotionVelocity</code> 上。前瞻距离随速度动态伸长（<code>65 + clamp(Speed * 0.10, 0, 110) cm</code>），检测落差超过 <code>140 cm</code> 或坡度大于 <code>50°</code> 时，只剥离外推法向分量、保留沿崖边切向滑动。</p>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_debug_soft_collision.png" alt="开启 pbz.DrawSoftCollisionDebug 1 后的软碰撞双球体与排斥矢量 3D Debug 截图">
+        </button>
+        <figcaption><strong>3D Debug · 软碰撞（<code>pbz.DrawSoftCollisionDebug 1</code>）：</strong>青色线框球为主角 <code>pelvis (42 cm)</code> 与 <code>spine_03 (46 cm)</code>，橙色球为枪兵碰撞体，洋红色箭头为实际侧向排斥矢量。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_debug_ledge_rays.png" alt="开启 pbz.DrawLedgeDebug 1 后在 +260cm 高台冲刺触发防坠崖射线与速度钳制的 3D Debug 截图">
+        </button>
+        <figcaption><strong>3D Debug · 防坠崖（<code>pbz.DrawLedgeDebug 1</code>）：</strong>绿线为命中安全台面的射线，红线为探空悬崖射线，青色箭头为推回台内的安全法线，红色箭头为被剥离的外推速度。</figcaption>
+      </figure>
+    </div>
+
+    <div class="video-board" id="demo-ledge">
+      <div class="video-head">
+        <b>实机 Debug 演示 01 · 双球体软碰撞与高台三射线防坠崖保护</b>
+        <span class="badge-debug">3D Debug ON: pbz.DrawLedgeDebug 1 &amp; pbz.DrawSoftCollisionDebug 1 · HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_debug_ledge_rays.png">
+          <source src="media/m1_debug_ledge_softcollision.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="11.77" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">11.77s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">前半段 · 双球体软碰撞排斥</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.40" data-phase="0.4s · 贴近枪兵双球体碰撞">0.4s 软碰撞接触</button>
+            <button type="button" data-sec="2.80" data-phase="2.8s · 连续侧向柔性排斥">2.8s 侧向排斥矢量</button>
+            <button type="button" data-sec="6.10" data-phase="6.1s · +260 cm 高台全速冲向悬崖">6.1s 高台冲刺</button>
+            <button type="button" data-sec="7.70" data-phase="7.7s · Root Motion 闪避被红线探测并稳稳钳制">7.7s 闪避防坠崖钳制</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        先在地面与 <code>SpearMan_Stationary_FlankRight</code> 贴身摩擦展示双球体柔性排斥；5.2s 后切换至 <code>+260 cm</code> 高台边缘，展示 780 cm/s 冲刺与两次连续 Root Motion 前冲闪避如何被红色悬崖探测射线稳稳拦在台边。
+      </div>
+    </div>
+
+    <details class="source" id="src-movement">
+      <summary>PBZCharacterMovementComponent.cpp (L218–295 &amp; L680–746) · 折返曲线与三射线防坠崖</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Character/PBZCharacterMovementComponent.cpp · L218–241, L680–746</div>
+      <pre><code>// 1. 第 0 帧读取 PendingMovementInputVector 计算速度与输入的折返夹角 [0..180 deg]
+const FVector Vel2D(Velocity.X, Velocity.Y, 0.0f);
+const FVector PendingInput2D = CharacterOwner ? CharacterOwner-&gt;GetPendingMovementInputVector().GetSafeNormal2D() : FVector::ZeroVector;
+const FVector DesiredDir2D = !PendingInput2D.IsNearlyZero() ? PendingInput2D : FVector(Acceleration.X, Acceleration.Y, 0.0f).GetSafeNormal();
+
+if (Vel2D.SizeSquared() &gt; 400.0f &amp;&amp; !DesiredDir2D.IsNearlyZero())
+{
+	const float CosAngle = FMath::Clamp(FVector::DotProduct(Vel2D.GetSafeNormal(), DesiredDir2D), -1.0f, 1.0f);
+	CurrentTurnAngleDeg = FMath::RadiansToDegrees(FMath::Acos(CosAngle));
+}
+
+// 2. 扇形 3 射线防坠崖检测与速度切向钳制
+const float FanAngles[3] = { 0.0f, -LedgeProtection.LedgeFanHalfAngleDeg, LedgeProtection.LedgeFanHalfAngleDeg };
+for (float AngleDeg : FanAngles)
+{
+	const FVector RayDir2D = Dir2D.RotateAngleAxis(AngleDeg, FVector::UpVector);
+	const FVector ProbeXY = StartWorldPos + RayDir2D * PredictOffset;
+	FHitResult FloorHit;
+	const bool bHit = World-&gt;LineTraceSingleByChannel(FloorHit, FVector(ProbeXY.X, ProbeXY.Y, TraceStartZ), FVector(ProbeXY.X, ProbeXY.Y, TraceEndZ), ECC_Visibility, TraceParams);
+	if (!(bHit &amp;&amp; FloorHit.ImpactNormal.Z &gt;= MinWalkableNormalZ))
+	{
+		UnsafeRays++;
+		AccumulatedUnsafeDir -= RayDir2D;
+	}
+}
+// 剥离向悬崖外推的分量，保留沿崖边滑动的切向分量
+const float OutwardDot = FVector::DotProduct(Horiz, -SafeInwardNormal2D);
+if (OutwardDot &gt; 0.0f)
+{
+	const FVector Tangential = Horiz - (-SafeInwardNormal2D * OutwardDot);
+	InOutVector.X = Tangential.X;
+	InOutVector.Y = Tangential.Y;
+	bWasLedgeClampedThisFrame = true;
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 04 Motion Matching、Chooser、跳跃与上半身分层 ==================== -->
+  <section id="animation">
+    <div class="num"><span>04</span> Motion Matching、18 库 Chooser、3 阶段跳跃与上半身分层</div>
+    <h2>不用一根易碎蓝图连线：原生 C++ 四级 AnimGraph 与 18 动作库</h2>
+    <p>
+      为了让动画系统在大量迭代和多人协作中保持 100% 确定性，<code>FPBZAnimInstanceProxy</code> 直接在 C++ 底层把 4 个节点串成一条原生求值管线（同时如果未来挂了子 AnimBlueprint，会自动退让不冲突）。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>管线图 · FPBZAnimInstanceProxy 原生四级求值图</span>
+        <small>RootMotionFromMontagesOnly · 零手连蓝图依赖</small>
+      </div>
+      <div class="flowgrid cols-4">
+        <div>
+          <small>STAGE 1 · MOTION MATCHING</small>
+          <b><code>PBZMotionMatchingPlayer</code></b>
+          <span>PoseSearch + 6 层 BlendStack + 3 阶段跳跃覆盖；非根运动态强制锁 <code>Bone 0 = RefPose</code>。</span>
+        </div>
+        <div>
+          <small>STAGE 2 · POSE HISTORY</small>
+          <b><code>PoseSearchHistoryCollector</code></b>
+          <span>每 <code>0.04s</code> 采样 4 帧历史姿态，追踪 <code>pelvis/foot/calf/hand/spine_03</code> 8 根关键骨。</span>
+        </div>
+        <div>
+          <small>STAGE 3 · UPPER BODY</small>
+          <b><code>PBZUpperBodyLayeredSlot</code></b>
+          <span>按 <code>spine_01+</code> 掩码分层叠加 <code>UpperBody</code> 槽（行进间拔刀）；无蒙太奇时零拷贝直通。</span>
+        </div>
+        <div>
+          <small>STAGE 4 · FULL BODY SLOT</small>
+          <b><code>DefaultSlot</code> → Output</b>
+          <span>全身动作覆盖槽（4 向闪避及 M2–M4 连招/拼刀/处决），提取 100% authored Root Motion。</span>
+        </div>
+      </div>
+    </div>
+
+    <h3>4.1 轨迹预测与“静止转镜头不迈步”同步机制</h3>
+    <p>
+      <code>UPBZAnimInstance::NativeUpdateAnimation()</code> 依赖 CMC 先更新，随后做两件关键同步：第一，站立不动或硬锁定时把 <code>MaxControllerYawRate</code> 强制压为 <code>0</code>，彻底消灭“鼠标转镜头触发 <code>Idle_Turn</code> 原地碎步”（实测偏航漂移 <code>0.00°</code>）；第二，移动时用 <code>PredictActorYawAtFutureTime()</code> 覆写未来轨迹样本的 <code>Facing</code>，保证 180° 折返时 PoseSearch 选出的左/右转身动画与胶囊体真实转向半球严丝合缝！
+    </p>
+
+    <div class="video-board" id="demo-traj">
+      <div class="video-head">
+        <b>实机 Debug 演示 02 · 预测轨迹绘制、180° 折返转身与空手潜行下蹲</b>
+        <span class="badge-debug">3D Debug ON: pbz.DrawTrajectoryDebug 1 &amp; PoseHistory.DebugDrawTrajectory 1 · HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_trajectory_pivot.png">
+          <source src="media/m1_debug_trajectory_locomotion.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="14.17" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">14.17s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.3s · 静止自由运镜零偏航漂移</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.30" data-phase="0.3s · 静止自由运镜（0° 漂移、无 Idle_Turn）">0.3s 静止运镜</button>
+            <button type="button" data-sec="2.10" data-phase="2.1s · 125° 异向 Reface 起步 → 780 cm/s 疾跑">2.1s 异向起步疾跑</button>
+            <button type="button" data-sec="4.50" data-phase="4.5s · 180° 折返：金色预测轨迹与转身箭头实时对齐">4.5s 180°折返预测</button>
+            <button type="button" data-sec="8.00" data-phase="8.0s · 双刀热切与空手 90°/180° 转身">8.0s 三姿态热切</button>
+            <button type="button" data-sec="11.40" data-phase="11.4s · 一键下蹲自动收刀 + CameraType.Crouch">11.4s 空手潜行下蹲</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        绿箭头为主角实时正前朝向，青色线段为过去 0.40s 历史轨迹，金/黄色线段与小箭头为同步了 <code>CommittedPivotTurnSign</code> 的未来 1.20s 预测轨迹。建议切换 <code>0.25×</code> 观察 4.5s 处 180° 折返的预测曲率与转身动作衔接。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_trajectory_pivot.png" alt="180度折返瞬间预测轨迹与转身箭头特写">
+        </button>
+        <figcaption><strong>关键帧 · 180° 急停折返：</strong>绿色为主角当前朝向，未来预测弧线与黄色采样箭头引导 PoseSearch 精准命中 <code>Turn_180</code> 片段。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_crouch_unarmed.png" alt="按下 C 键自动收刀入鞘进入空手潜行下蹲状态">
+        </button>
+        <figcaption><strong>关键帧 · 空手潜行下蹲：</strong>按下 <kbd>C</kbd> 自动记忆原武器并收刀切至 <code>Unarmed</code>，同时激活 <code>CameraType.Crouch</code> 降低镜头枢轴至 48 cm。</figcaption>
+      </figure>
+    </div>
+
+    <h3>4.2 18 个物理隔离动作库与 6 列 Chooser 路由矩阵</h3>
+    <p>
+      把 639 条动作全塞进同一个 PoseSearch 数据库会导致“站着也能匹配出横移步”或“自由跑误选架势步”。因此我们按“空手 / 唐横刀 / 双刀 × 6 种状态”物理拆分为 <strong>18 个 PCA KD-Tree 数据库</strong>（40,541 帧），共享同一套 <code>PSS_Hun_Locomotion</code>（轨迹权重 <code>1.85</code> + 骨盆/双脚/双手姿态权重 <code>0.75</code>）与 <code>X</code> 轴全骨骼镜像表 <code>MDT_Hun_Locomotion</code>，并对所有 <code>_Turn_ / _Reface_</code> 用四元数角距离自动裁剪尾部冗长直跑段。
+    </p>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_posesearch_schema.png" alt="UE 5.8 PoseSearch Schema 编辑器打开 PSS_Hun_Locomotion">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>PSS_Hun_Locomotion</code>：</strong>30Hz 归一化 Schema，包含 <code>Trajectory Channel</code>（权重 1.85）与 <code>Pose Channel</code>（权重 0.75）两大通道。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_posesearch_db.png" alt="UE 5.8 PoseSearch Database 编辑器打开 PSD_Hun_TangBlade_Locomotion">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>PSD_Hun_TangBlade_Locomotion</code>：</strong>索引 44 条唐刀自由跑/转身序列（1,421 帧），左下角可见 <code>ContinuingPoseCostBias = -0.055</code> 与 <code>LoopingCostBias = -0.070</code>。</figcaption>
+      </figure>
+    </div>
+
+    <figure class="ue compact">
+      <button type="button" class="photo">
+        <img src="media/ue_chooser_table.png" alt="UE 5.8 Chooser Table 编辑器打开 CHT_Hun_Locomotion 展示 18 行条件路由">
+      </button>
+      <figcaption><strong>UE 编辑器 · <code>CHT_Hun_Locomotion</code>：</strong>6 个输入列（<code>ChooserStateTags</code>、<code>bIsAirborne</code>、<code>bIsInGuardStance</code>、<code>bIsIdleState</code>、<code>bUseLockStrafeLocomotion</code>、<code>bIsCrouching</code>）精确路由至 18 个动作库，构建后 18 态自动化自检 100% 通过。</figcaption>
+    </figure>
+
+    <!-- Interactive Chooser Route Simulator -->
+    <div class="board" id="chooser-sim">
+      <div class="figurehead">
+        <span>交互模拟器 · CHT_Hun_Locomotion 18 行路由实时求值</span>
+        <small>点击切换持武姿态与状态开关，实时查看命中数据库与帧数</small>
+      </div>
+      <div class="sim-box">
+        <div class="sim-controls">
+          <div class="sim-group" role="group" aria-label="持武姿态">
+            <button type="button" class="sim-att" data-att="Unarmed" aria-pressed="false">空手 Unarmed</button>
+            <button type="button" class="sim-att" data-att="TangBlade" aria-pressed="true">唐横刀 TangBlade</button>
+            <button type="button" class="sim-att" data-att="DoubleBlade" aria-pressed="false">双刀 DoubleBlade</button>
+          </div>
+          <button type="button" class="sim-toggle" data-flag="air" aria-pressed="false">滞空 Airborne</button>
+          <button type="button" class="sim-toggle" data-flag="crouch" aria-pressed="false">潜行下蹲 Crouch</button>
+          <button type="button" class="sim-toggle" data-flag="stance" aria-pressed="false">防御架势 Guard</button>
+          <button type="button" class="sim-toggle" data-flag="lock" aria-pressed="false">硬锁横移 LockStrafe</button>
+          <button type="button" class="sim-toggle" data-flag="idle" aria-pressed="false">站立静止 Idle</button>
+        </div>
+        <div class="sim-output">
+          <div>
+            <b class="db" id="simDbName">PSD_Hun_TangBlade_Locomotion</b>
+            <div class="meta" id="simDbDesc">持唐刀自由跑动、异向起步与 180° 折返库</div>
+          </div>
+          <div>
+            <div class="sim-pills" id="simStats">
+              <span class="badge">44 动画</span>
+              <span class="badge teal">1,421 帧</span>
+              <span class="badge gold">状态标签: Attitude.TangBlade</span>
+            </div>
+            <div class="meta" id="simRuleNote" style="margin-top:8px;">提示：开启“潜行下蹲”时按原作规则会自动收刀切至 Unarmed。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <details>
+      <summary>展开查看 18 个 PoseSearchDatabase 完整资产清单（总计 639 动画 · 40,541 帧）</summary>
+      <div class="data-table" style="margin-top:12px;">
+        <table>
+          <thead><tr><th>持武姿态</th><th>数据库名</th><th>索引动画数</th><th>索引姿态帧</th><th>职责范围</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="6"><strong>Unarmed</strong><br>(空手)</td><td><code>PSD_Hun_Unarmed_Idle</code></td><td class="numcol">1</td><td class="numcol">155</td><td>空手原地待机</td></tr>
+            <tr><td><code>PSD_Hun_Unarmed_Locomotion</code></td><td class="numcol">45</td><td class="numcol">1,444</td><td>空手自由跑/冲刺、90°/180° 转身</td></tr>
+            <tr><td><code>PSD_Hun_Unarmed_LockStrafe</code></td><td class="numcol">65</td><td class="numcol">3,645</td><td>空手锁定 4 向横移</td></tr>
+            <tr><td><code>PSD_Hun_Unarmed_Jump</code></td><td class="numcol">50</td><td class="numcol">5,049</td><td>空手起跳/滞空/落地</td></tr>
+            <tr><td><code>PSD_Hun_Unarmed_CrouchIdle</code></td><td class="numcol">1</td><td class="numcol">101</td><td>空手潜行下蹲待机</td></tr>
+            <tr><td><code>PSD_Hun_Unarmed_CrouchLocomotion</code></td><td class="numcol">70</td><td class="numcol">3,629</td><td>空手潜行下蹲移动与折返（190 cm/s）</td></tr>
+            <tr><td rowspan="6"><strong>TangBlade</strong><br>(唐横刀)</td><td><code>PSD_Hun_TangBlade_Idle</code></td><td class="numcol">1</td><td class="numcol">157</td><td>唐刀原地待机</td></tr>
+            <tr><td><code>PSD_Hun_TangBlade_StanceIdle</code></td><td class="numcol">1</td><td class="numcol">101</td><td>唐刀防御架势待机</td></tr>
+            <tr><td><code>PSD_Hun_TangBlade_Locomotion</code></td><td class="numcol">44</td><td class="numcol">1,421</td><td>唐刀自由跑动、异向起步与折返</td></tr>
+            <tr><td><code>PSD_Hun_TangBlade_LockStrafe</code></td><td class="numcol">68</td><td class="numcol">3,410</td><td>唐刀锁定 4 向横移</td></tr>
+            <tr><td><code>PSD_Hun_TangBlade_Stance</code></td><td class="numcol">38</td><td class="numcol">2,428</td><td>唐刀防御架势 4 向步伐（300 cm/s）</td></tr>
+            <tr><td><code>PSD_Hun_TangBlade_Jump</code></td><td class="numcol">53</td><td class="numcol">5,046</td><td>唐刀跳跃</td></tr>
+            <tr><td rowspan="6"><strong>DoubleBlade</strong><br>(双刀)</td><td><code>PSD_Hun_DoubleBlade_Idle</code></td><td class="numcol">1</td><td class="numcol">234</td><td>双刀原地待机</td></tr>
+            <tr><td><code>PSD_Hun_DoubleBlade_StanceIdle</code></td><td class="numcol">1</td><td class="numcol">91</td><td>双刀防御架势待机</td></tr>
+            <tr><td><code>PSD_Hun_DoubleBlade_Locomotion</code></td><td class="numcol">47</td><td class="numcol">1,506</td><td>双刀自由跑动、异向起步与折返</td></tr>
+            <tr><td><code>PSD_Hun_DoubleBlade_LockStrafe</code></td><td class="numcol">65</td><td class="numcol">3,687</td><td>双刀锁定 4 向横移</td></tr>
+            <tr><td><code>PSD_Hun_DoubleBlade_Stance</code></td><td class="numcol">38</td><td class="numcol">3,394</td><td>双刀防御架势 4 向步伐</td></tr>
+            <tr><td><code>PSD_Hun_DoubleBlade_Jump</code></td><td class="numcol">50</td><td class="numcol">5,043</td><td>双刀跳跃</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <h3>4.3 三阶段确定性跳跃与 <code>UpperBody (spine_01+)</code> 跑动拔刀</h3>
+    <p>
+      纯 PoseSearch 在跳跃时容易因脚部距离相似而在空中误判落地帧，因此 <code>UPBZJumpAnimController</code> 在 <code>BlendStack</code> 之上接管 <strong>Takeoff → FallLoop → Landing</strong> 三阶段覆盖：构建期自动烘焙起跳/落地片段时机，起跳时根据当前左右前导脚（<code>IsLeftFootLeading</code>）选择 <code>Lfoot / Rfoot</code> 对应起跳，落地瞬间按冲击速度切入轻/重触地缓冲，并在结束时强制切回 Motion Matching。而行进间按住 <kbd>1</kbd> 拔刀时，动画被封装为 <code>"UpperBody"</code> 动态 Montage，经 <code>FAnimNode_PBZUpperBodyLayeredSlot</code> 按 <code>spine_01</code> 及子骨掩码混合，下半身跑动零打断。
+    </p>
+
+    <div class="video-board" id="demo-jump">
+      <div class="video-head">
+        <b>实机演示 03 · 三阶段跳跃闭环与行进间 UpperBody (spine_01+) 拔刀</b>
+        <span class="badge-clean">Clean Gameplay Demo · Debug HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_jump_midair.png">
+          <source src="media/m1_demo_jump_upperbody.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="10.17" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">10.17s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.9s · 原地起跳 → 滞空 → 落地</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.90" data-phase="0.9s · 原地垂直起跳（高度增益 110.3 cm）">0.9s 原地跳</button>
+            <button type="button" data-sec="3.60" data-phase="3.6s · 奔跑起跳按前导脚选择 Lfoot/Rfoot">3.6s 奔跑前跳</button>
+            <button type="button" data-sec="7.20" data-phase="7.2s · 奔跑中触发 UpperBody 拔刀（权重 1.00）">7.2s 行进间拔刀</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        干净实机画面对比展示原地起跳、奔跑前跳与落地衔接，以及 7.2s 处空手奔跑过程中按 <kbd>1</kbd> 拔出唐横刀时上半身挥刀出鞘与下半身持续迈步的无缝叠加。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_jump_midair.png" alt="跳跃滞空帧（Jump_Fall_Loop）实机截图">
+        </button>
+        <figcaption><strong>关键帧 · 三阶段跳跃滞空：</strong><code>JumpZVelocity = 560</code>、<code>GravityScale = 1.45</code> 实测垂直跳高 <code>110.3 cm</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_upperbody_draw.png" alt="奔跑中上半身拔刀出鞘瞬间截图">
+        </button>
+        <figcaption><strong>关键帧 · 行进间上半身分层拔刀：</strong><code>spine_01</code> 以上权重为 <code>1.0</code> 播放拔刀，腰部以下保持 <code>0.0</code> 继续跑动。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-anim">
+      <summary>PBZAnimInstance.cpp (L263–300) &amp; PBZAnimNode_UpperBodyLayeredSlot.cpp (L31–51) · 轨迹锁朝向与分层掩码</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/PBZAnimInstance.cpp · L263–300</div>
+      <pre><code>// 静止或硬锁时把 MaxControllerYawRate 设为 0，彻底防止转镜头触发 Idle_Turn
+FPoseSearchTrajectoryData EffectiveTrajData = TrajectoryGenerationData;
+EffectiveTrajData.MaxControllerYawRate = bAllowControllerSteeringInTrajectory ? SteeringMaxControllerYawRate : 0.0f;
+
+UPoseSearchTrajectoryLibrary::PoseSearchGenerateTransformTrajectory(
+	this, EffectiveTrajData, DeltaSeconds,
+	TransformTrajectory, DesiredControllerYawLastUpdate, TransformTrajectory,
+	/*HistoryInterval*/ 0.04f, /*HistoryCount*/ 10,
+	/*PredInterval*/ 0.15f, /*PredCount*/ 8);
+
+// 未来采样点 Facing 与 CMC::PredictActorYawAtFutureTime 1:1 同步
+if (bHasMovementInput &amp;&amp; PBZMove &amp;&amp; (ActiveRotMode == EPBZRotationMode::OrientToInput || ActiveRotMode == EPBZRotationMode::LockTarget))
+{
+	const FQuat MeshRelQuat = OwnerChar-&gt;GetMesh() ? OwnerChar-&gt;GetMesh()-&gt;GetRelativeRotation().Quaternion() : FQuat::Identity;
+	for (FTransformTrajectorySample&amp; Sample : TransformTrajectory.Samples)
+	{
+		if (Sample.TimeInSeconds &gt; 0.0f)
+		{
+			const float PredictedYaw = PBZMove-&gt;PredictActorYawAtFutureTime(Sample.TimeInSeconds);
+			Sample.Facing = FQuat(FRotator(0.0f, PredictedYaw, 0.0f)) * MeshRelQuat;
+		}
+	}
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 05 输入模式栈、定制触发器与三桶缓冲 ==================== -->
+  <section id="input">
+    <div class="num"><span>05</span> 输入模式栈、定制触发器与三桶预输入缓冲</div>
+    <h2>同一键位如何兼顾短按闪避/长按疾跑、并支撑 350ms 连招抢占？</h2>
+    <p>
+      动作游戏最忌讳“按键吞输入”或“同一个键短按长按打架”。<code>CodePBZ</code> 把输入拆为三层：<strong>LocalPlayer 级 Tag 优先级 IMC 栈</strong>（复活/换人不丢失，支持破防禁移动门控）、<strong>定制 EnhancedInput 触发器</strong>，以及<strong>三桶动作期缓冲路由器</strong>。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图解 · 硬件按键 → 定制触发器 → 三桶实时仲裁与 128 帧环形追踪</span>
+        <small>UPBZInputModeLocalPlayerSubsystem + UPBZInputBufferComponent</small>
+      </div>
+      <div class="flowgrid cols-4">
+        <div>
+          <small>LAYER 1 · TRIGGERS</small>
+          <b>双阈值分化触发</b>
+          <span><code>HoldAndReleaseEarly</code>：<code>Left Shift &lt; 0.24s</code> 松手触发闪避，长按自动转疾跑；<code>Key 1 &lt; 0.40s</code> 切刀，<code>≥ 0.40s</code> 收拔刀；<code>Cooldown(0.50s)</code> 防下蹲抖动。</span>
+        </div>
+        <div>
+          <small>BUCKET 1 · ACTIONS</small>
+          <b>常态起手</b>
+          <span>当处于 <code>None / Recovery</code> 阶段时直接响应当前武器 <code>DA_InputBinding_*</code> 的起手路由。</span>
+        </div>
+        <div>
+          <small>BUCKET 3 · INTERRUPT</small>
+          <b>高优强制打断</b>
+          <span>任意阶段只要 <code>ActionPriority &gt; ActiveActionPriority</code>（如处决 12、闪避 10、弹反 9），立即抢占低优招式。</span>
+        </div>
+        <div>
+          <small>BUCKET 2 · COMBOS &amp; POOL</small>
+          <b>连段与缓冲池</b>
+          <span><code>Combo</code> 阶段派生后续；未命中则写入缓冲池：<strong>闪避存活 0.35s</strong>（可在 Combo 开启前 <code>0.08s</code> 提前抢占），普通按键存活 <strong>0.07s</strong>。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_imc_default.png" alt="UE 5.8 InputMappingContext 编辑器打开 IMC_PBZ_Default 展示全部键鼠与手柄映射">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>IMC_PBZ_Default</code>：</strong>统一管理 21 个 <code>IA_PBZ_*</code> 键鼠与手柄映射（展开可见 <code>IA_PBZ_HeavyAttack</code> 同时绑定 <kbd>F</kbd> 与手柄 <kbd>Y</kbd>）。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_input_binding_da.png" alt="UE 5.8 DataAsset 编辑器打开 DA_InputBinding_TangBlade 展示三桶数组">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_InputBinding_TangBlade</code>：</strong>按武器姿态拆分的路由表，清晰包含 <code>ActionsBucket</code>（10 项）、<code>CombosBucket</code>（6 项）与 <code>InterruptLowerBucket</code>（4 项）。</figcaption>
+      </figure>
+    </div>
+
+    <div class="callout">
+      <b>4 向动态闪避与无敌帧实测：</b>锁定态按摇杆/WASD 四向分别播放 <code>Dash_F</code> / <code>Dodge_Back</code> / <code>Dodge_Left</code> / <code>Dodge_Right</code>，无方向输入默认干脆后撤步；授予 <code>0.25s</code> <code>CharacterState.Combat.Invulnerable</code> 无敌标签，在 <code>0.34s</code>（或 <code>0.24s</code> 后松开方向键）主动截断收招残余根位移防止过度前滑。
+    </div>
+
+    <details>
+      <summary>展开查看 CombatRoom 全量键鼠 / 手柄操作对照表（对齐原作 ProjectPBZ）</summary>
+      <div class="data-table" style="margin-top:12px;">
+        <table>
+          <thead><tr><th>操作（对应 <code>IA_PBZ_*</code>）</th><th>键鼠（KBM）</th><th>手柄（Gamepad）</th><th>触发器 / 行为说明</th></tr></thead>
+          <tbody>
+            <tr><td>自由移动 / 锁定 4 向横移</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键</td><td>左摇杆</td><td>摇杆推量阈值 <code>0.35</code>（慢走） / <code>0.43</code>（奔跑）</td></tr>
+            <tr><td>视角 / 锁定甩动切锁</td><td>鼠标移动</td><td>右摇杆</td><td>锁定态甩鼠/8向拨杆切换视野内目标</td></tr>
+            <tr><td>滚轮顺序切锁</td><td>滚轮上 / 下</td><td>—</td><td>按屏幕横向顺序循环切换可见目标</td></tr>
+            <tr><td>硬锁定 / 解除锁定</td><td><kbd>鼠标中键</kbd></td><td><kbd>R3</kbd></td><td>激活 <code>Combat.Focus</code> / 多敌自动升格 <code>Combat.Group</code></td></tr>
+            <tr><td>闪避 &amp; 按住转疾跑</td><td><kbd>Left Shift</kbd></td><td><kbd>RB / R1</kbd></td><td>短按 &lt;0.24s = 4 向闪避；长按 = 780 cm/s 疾跑</td></tr>
+            <tr><td>下蹲潜行切换</td><td><kbd>C</kbd></td><td><kbd>L3</kbd></td><td><code>Cooldown(0.50s)</code>；自动收刀切空手 + <code>CameraType.Crouch</code></td></tr>
+            <tr><td>跳跃</td><td><kbd>Space</kbd></td><td><kbd>A / Cross</kbd></td><td>3 姿态起跳 → 滞空 → 轻/重触地闭环</td></tr>
+            <tr><td>格挡架势 / 精准弹反</td><td><kbd>鼠标右键</kbd></td><td><kbd>LB / L1</kbd></td><td>按下瞬间提交 <code>Deflect</code>，按住维持 300 cm/s 架势横移</td></tr>
+            <tr><td>切主武器 / 长按收拔刀</td><td><kbd>1</kbd></td><td><kbd>DPad Left</kbd></td><td>短按 &lt;0.40s 唐刀⇄双刀；长按 ≥0.40s 收拔刀</td></tr>
+            <tr><td>调试面板开关 / 60° FOV 预览</td><td><kbd>H</kbd> / <kbd>G</kbd></td><td>—</td><td><kbd>H</kbd> 开关左上角调试 HUD；<kbd>G</kbd> 预览拼刀 60° 特写镜头</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="source" id="src-input">
+      <summary>PBZInputComponent.cpp (L5–59) &amp; PBZInputBufferComponent.cpp (L187–244) · 定制触发器与三桶仲裁</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Input/PBZInputComponent.cpp · L5–34</div>
+      <pre><code>ETriggerState UPBZHoldAndReleaseEarlyTrigger::UpdateState_Implementation(
+	const UEnhancedPlayerInput* PlayerInput, FInputActionValue ModifiedValue, float DeltaTime)
+{
+	ETriggerState State = Super::UpdateState_Implementation(PlayerInput, ModifiedValue, DeltaTime);
+	if (IsActuated(ModifiedValue))
+	{
+		bWasActuated = true;
+		if (HeldDuration &gt;= HoldTimeThreshold)
+		{
+			bExceededHoldThreshold = true;
+			return ETriggerState::None; // 让位给 UInputTriggerHold 长按动作
+		}
+		return ETriggerState::Ongoing;
+	}
+	if (bWasActuated) // 松手瞬间判定是否为短按
+	{
+		const bool bShouldFireTap = !bExceededHoldThreshold &amp;&amp; HeldDuration &lt; HoldTimeThreshold;
+		bWasActuated = false; bExceededHoldThreshold = false; HeldDuration = 0.0f;
+		return bShouldFireTap ? ETriggerState::Triggered : ETriggerState::None;
+	}
+	return State;
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 06 双模索敌与自研 Tag 优先级相机栈 ==================== -->
+  <section id="camera">
+    <div class="num"><span>06</span> 双模索敌与自研 Tag 优先级相机栈</div>
+    <h2>既要近身侧闪不甩头晕镜，又要群战丝滑不跳变</h2>
+    <p>
+      在高速近战中，简单的 <code>LookAt</code> 锁定会让相机在贴身侧闪时疯狂甩头，或者在墙边穿模、敌人走过身前时镜头距离剧烈跳变。<code>CodePBZ</code> 实现了完全对标原作的 <strong>5 曲线软锁</strong>、<strong>三重严格视锥切锁过滤</strong>，以及包含 6 个物理求解器的 <strong>Tag 优先级相机栈</strong>（ADR-02）。
+    </p>
+
+    <h3>6.1 五曲线加权软锁 &amp; 三重严格视锥过滤</h3>
+    <p>
+      非硬锁状态下，<code>UPBZTargetingComponent</code> 每帧扫描 <code>1150 cm</code> 内通过 <code>ECC_Visibility</code> 视线检测的候选敌人，按 5 条曲线乘积选出最符合玩家直觉的攻击吸附目标：
+    </p>
+    <p style="font-family:var(--mono);background:var(--card);border:1px solid var(--line);padding:12px 16px;border-radius:8px;font-size:15px;">
+      S<sub>soft</sub> = W<sub>dist</sub>(d) × W<sub>camYaw</sub>(Δψ<sub>cam</sub>) × W<sub>camPitch</sub>(Δθ<sub>cam</sub>) × W<sub>avatar</sub>(Δψ<sub>char</sub>) × W<sub>input</sub>(Δψ<sub>stick</sub>)
+    </p>
+    <p>
+      其中<strong>输入方向权重 <code>InputWeightCurve</code> 在 0° 时高达 <code>1.40</code></strong>（90° 降至 <code>0.35</code>），确保你往哪侧推摇杆，出刀就吸附向哪侧敌人。同时，硬锁定与切锁（8 向甩动 / 滚轮）必须依次通过 <strong>解析视锥锥体</strong>、<strong>2D 屏幕边界投影（内缩 3%）</strong> 与 <strong><code>ECC_WorldStatic</code> 射线遮挡</strong> 三重验证，100% 拒绝镜头背后高台上的敌人。
+    </p>
+
+    <h3>6.2 五套相机模式 DataAsset 与 6 步求解流水线</h3>
+    <div class="spread">
+      <div>
+        <div class="data-table" style="margin:0;">
+          <table>
+            <caption>5 套相机模式预设参数对照（<code>DA_CameraMode_*</code>）</caption>
+            <thead><tr><th>模式资产</th><th>Priority</th><th>FOV</th><th>默认臂长</th><th>NearYaw / 椭圆</th></tr></thead>
+            <tbody>
+              <tr><td><code>Explore</code></td><td class="numcol">0</td><td class="numcol">76°</td><td class="numcol">385 cm</td><td>关</td></tr>
+              <tr><td><code>Crouch</code></td><td class="numcol">5</td><td class="numcol">75°</td><td class="numcol">260 cm</td><td>Pivot Z 降为 48 cm</td></tr>
+              <tr><td><code>Focus</code></td><td class="numcol">10</td><td class="numcol"><strong>75°</strong></td><td class="numcol">375 cm</td><td><strong>40° 侧偏 / 130×90 椭圆</strong></td></tr>
+              <tr><td><code>Group</code></td><td class="numcol">15</td><td class="numcol">77°</td><td class="numcol">420 cm</td><td>+多敌威胁权重构图</td></tr>
+              <tr><td><code>HoldDeflect</code></td><td class="numcol">30</td><td class="numcol"><strong>60°</strong></td><td class="numcol">300 cm</td><td><code>LagSpeed=20</code> 特写推镜</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <figure class="ue" style="margin:0;">
+          <button type="button" class="photo">
+            <img src="media/ue_camera_mode_focus.png" alt="UE 5.8 DataAsset 编辑器打开 DA_CameraMode_Focus 展示 40° 防遮挡与 130x90 cm 椭圆 LazyYaw">
+          </button>
+          <figcaption><strong>UE 编辑器 · <code>DA_CameraMode_Focus</code>：</strong>清晰展示 <code>NearTargetYawOffsetDeg = 40.0°</code> 与 <code>Oval Lazy Yaw (130 × 90 cm, MaxHalfAngle = 14°)</code>。</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>求解流水线 · UPBZCameraComponent::TickComponent (TG_PostPhysics)</span>
+        <small>PBZCameraSolvers.h/.cpp</small>
+      </div>
+      <div class="flowgrid cols-3">
+        <div>
+          <small>01–02 · SUBSTEP &amp; OVAL</small>
+          <b>60Hz 枢轴与椭圆 LazyYaw</b>
+          <span>按 <code>0.016667s</code> 固定子步插值枢轴，并在 <code>130×90 cm</code> 椭圆死区内柔和吸纳近身侧闪位移，彻底防止甩头。</span>
+        </div>
+        <div>
+          <small>03–04 · GROUP &amp; OCCLUSION</small>
+          <b>群战威胁权重与 40° 侧偏</b>
+          <span>锁定目标×2.2、<code>AI.Threat.Attacking</code>×1.85 加权重心，单帧镜距最大跳变仅 <strong>1.12 cm</strong>；近距 &lt;340 cm 自动侧偏防挡背（14° 滞回）。</span>
+        </div>
+        <div>
+          <small>05–06 · SPRING &amp; SWEEP</small>
+          <b>制动弹簧与忽略 Pawn 扫掠</b>
+          <span><code>BrakingSpringDampStep</code> 无过冲急停；防穿墙扫掠显式忽略全场 <code>APawn</code>，缩进 22.0 / 恢复 6.5。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-camera">
+      <div class="video-head">
+        <b>实机 Debug 演示 04 · 5 曲线软锁、130×90 cm LazyYaw 椭圆与群战构图</b>
+        <span class="badge-debug">3D Debug ON: pbz.DrawTargetingCameraDebug 1 · HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_debug_lazyyaw.png">
+          <source src="media/m1_debug_targeting_camera.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="15.17" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">15.17s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.5s · 5 曲线软锁随镜头平滑切换</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.40" data-phase="0.4s · 银色候选射线与黄色胜出软锁">0.4s 软锁扫掠</button>
+            <button type="button" data-sec="3.00" data-phase="3.0s · 300 cm/s 架势横移 + 洋红群战构图重心">3.0s 群战架势横移</button>
+            <button type="button" data-sec="7.75" data-phase="7.7s · 近身 4 向侧闪与地面 130×90 cm 青色 LazyYaw 椭圆">7.7s LazyYaw 侧闪</button>
+            <button type="button" data-sec="12.00" data-phase="12.0s · 静止视野内切锁 &amp; 60° FOV 拼刀推镜">12.0s 切锁与 60° FOV</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        地面青色椭圆即玩家锚点周围的 <code>130×90 cm LazyYaw</code> 死区，蓝球为玩家惰性锚点，红圈/红球为硬锁目标，洋红球及连线为 <code>Combat.Group</code> 威胁权重构图重心（亮红色连线代表 <code>AI.Threat.Attacking</code> 敌人）。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_debug_lazyyaw.png" alt="近身侧闪时地面投影青色 LazyYaw 椭圆死区与群战重心 3D Debug 截图">
+        </button>
+        <figcaption><strong>3D Debug · LazyYaw 椭圆死区：</strong>当玩家在青色椭圆边界内高速侧闪时，蓝球锚点平滑吸纳位移，相机无需瞬间大幅甩头。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_60fov_holddeflect.png" alt="HoldDeflect 模式收窄至 60° FOV / 300 cm 臂长的拼刀特写截图">
+        </button>
+        <figcaption><strong>3D Debug · 60° FOV 拼刀推镜：</strong>按下 <kbd>G</kbd> 压入 <code>CameraType.Combat.HoldDeflect</code>（Priority 30），FOV 收窄至 60°、臂长拉近至 300 cm。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-camera">
+      <summary>PBZTargetingComponent.cpp (L253–266) &amp; PBZCameraComponent.cpp (L246–302) · 五曲线打分与近距侧偏</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Camera/PBZTargetingComponent.cpp · L253–266</div>
+      <pre><code>const float WDist    = EvalCurve(DistanceWeightCurve, DistCm, 0.5f);
+const float WCamYaw  = EvalCurve(CameraYawWeightCurve, CamDeltaYaw, 0.5f);
+const float WCamPitch= EvalCurve(CameraPitchWeightCurve, CamDeltaPitch, 0.8f);
+const float WAvatar  = EvalCurve(AvatarRotationWeightCurve, AvatarDeltaYaw, 0.5f);
+float WInput = 1.0f;
+if (!Input2D.IsNearlyZero() &amp;&amp; !OwnerToTarget2D.IsNearlyZero())
+{
+	const float InputDeltaYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(Input2D.Rotation().Yaw, OwnerToTarget2D.Rotation().Yaw));
+	WInput = EvalCurve(InputWeightCurve, InputDeltaYaw, 1.0f);
+}
+return WDist * WCamYaw * WCamPitch * WAvatar * WInput;</code></pre>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Camera/PBZCameraComponent.cpp · L279–299</div>
+      <pre><code>const float RealDist2D = FVector::Dist2D(PlayerPos, LockedTarget-&gt;GetActorLocation());
+const float NearAlpha = (CurrentBlendedSettings.NearTargetDistanceThresholdCm &gt; 1.0f)
+	? FMath::Clamp(1.0f - (RealDist2D / CurrentBlendedSettings.NearTargetDistanceThresholdCm), 0.0f, 1.0f)
+	: 0.0f;
+
+// 14° 滞回阈值防止近身侧闪时左右肩频繁跳边
+const float CurrentYawDelta = FMath::FindDeltaAngleDegrees(BaseAxisRot.Yaw, SmoothedCameraRotation.Yaw);
+if (FMath::Abs(CurrentYawDelta) &gt; 14.0f)
+{
+	NearYawSideSign = (CurrentYawDelta &gt;= 0.0f) ? 1.0f : -1.0f;
+}
+SmoothedShoulderSideFactor = FMath::FInterpTo(SmoothedShoulderSideFactor, NearYawSideSign, DeltaTime, 3.8f);
+const float DesiredNearYawOffset = CurrentBlendedSettings.NearTargetYawOffsetDeg * NearAlpha * SmoothedShoulderSideFactor;</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 附录 ==================== -->
+  <section id="appendix">
+    <div class="num"><span>APPENDIX</span> 调试排错、无头构建命令与 9 阶段实机验收账本</div>
+    <h2>复现构建、Debug HUD 使用纪律与全量遥测结果</h2>
+
+    <div class="callout gold">
+      <b>调试 HUD 使用规范：</b>正常游玩、录屏与对外演示时请保持 <strong>Debug HUD 关闭</strong>（按下 <kbd>H</kbd> 或执行 <code>pbz.DebugHUD 0</code>，仅保留 3D 锁定准星）。只有在排查具体问题时才临时开启左上角遥测面板或对应的 3D 空间绘制 CVar。
+    </div>
+
+    <div class="spread">
+      <div>
+        <div class="data-table" style="margin:0;">
+          <table>
+            <caption>Debug 控制台变量速查表（默认全为 0 关闭状态，<code>pbz.DebugHUD</code> 支持 <kbd>H</kbd> 快捷键）</caption>
+            <thead><tr><th>Console Variable</th><th>默认</th><th>可视化内容</th></tr></thead>
+            <tbody>
+              <tr><td><code>pbz.DebugHUD 0/1</code></td><td class="numcol">1 (录制关)</td><td>左上角 3C/MotionMatching/输入缓冲遥测面板</td></tr>
+              <tr><td><code>pbz.DrawEnemyOverheadBars 0/1</code></td><td class="numcol">1 (M1关)</td><td>M2 敌兵头顶血量与杀气条</td></tr>
+              <tr><td><code>pbz.DrawTrajectoryDebug 0/1</code></td><td class="numcol">0</td><td>主角历史轨迹（青）与同步转角后的预测轨迹/箭头（金）</td></tr>
+              <tr><td><code>a.AnimNode.PoseHistory.DebugDrawTrajectory 0/1</code></td><td class="numcol">0</td><td>UE 原生 PoseSearchHistory 样本点与速度线绘制</td></tr>
+              <tr><td><code>pbz.DrawLedgeDebug 0/1</code></td><td class="numcol">0</td><td>防坠崖 3 射线探空（红/绿）、悬崖内法线与切向速度钳制</td></tr>
+              <tr><td><code>pbz.DrawSoftCollisionDebug 0/1</code></td><td class="numcol">0</td><td><code>pelvis/spine_03</code> 双球体碰撞线框与排斥矢量</td></tr>
+              <tr><td><code>pbz.DrawTargetingCameraDebug 0/1</code></td><td class="numcol">0</td><td>5 曲线软锁射线、硬锁目标圈、LazyYaw 椭圆与群战重心</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <figure class="ue" style="margin:0;">
+          <button type="button" class="photo">
+            <img src="media/shot_appendix_debughud.png" alt="仅用于排错参考的左上角 Debug HUD 遥测面板全貌">
+          </button>
+          <figcaption><strong>排错参考图 · 左上角 Debug HUD（<code>pbz.DebugHUD 1</code>）：</strong>可实时观测姿态、移速、折返摩擦、RotationStack、相机模式与当前命中的 PoseSearch DB/动画名（常态演示请按 <kbd>H</kbd> 隐藏）。</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <h3>9 阶段 32 项自动化实机验收结果（<code>Docs/pbz_m1_3c_verification.json</code>）</h3>
+    <div class="data-table">
+      <table>
+        <caption><code>CombatRoom</code> 无人值守全自动验收结果（<code>allChecksPassed = true</code>）</caption>
+        <thead><tr><th>验证阶段</th><th>核心验证行为</th><th>实测关键指标</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Stage 0</strong></td><td>静止转镜头稳定性 &amp; 全帧根骨漂移</td><td>偏航漂移 <code>0.00°</code>、无误迈步、全帧根骨漂移 <code>0.00 cm</code></td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 1</strong></td><td>异向转身起步 → 疾跑 → 180° 折返急停 &amp; 敌步幅</td><td>命中 <code>Walk_Reface_Start_F_R_180</code>；折返摩擦 <code>28.0</code>（2 独立 Turn 片段）；松手滑行 <code>6.6 cm</code> 收敛 <code>Idle_Loop</code></td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 2</strong></td><td><code>CHT_Hun_Locomotion</code> 三姿态热切</td><td>实时命中 10 个细分 PoseSearch 数据库</td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 3</strong></td><td>起锁、拒选高台兵、架势横移与群战镜距</td><td>架势速 <code>300.0 cm/s</code>；<code>Combat.Group</code> 激活；锁定移动单帧臂长最大变化 <code>1.12 cm</code></td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 4</strong></td><td>近身侧闪 0.35s 缓冲、无敌帧与 LazyYaw</td><td>Root Motion 推进 <code>660 cm</code>；<code>Combat.Invulnerable</code> 生效；椭圆死区抑制甩头</td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 5</strong></td><td>静止不跟转、视锥内切锁与 60° FOV 推镜</td><td>静止与切锁偏航漂移均 <code>0.00°</code>；100% 拒选镜头外目标；<code>HoldDeflect</code> 60° 推镜生效</td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 6</strong></td><td>+260 cm 高台冲刺 + Root Motion 闪避防坠崖</td><td><code>LedgeClamp</code> 触发并安全停留台面</td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 7</strong></td><td>原地跳与奔跑跳 3 阶段闭环</td><td>跳高 <code>110.3 cm</code>；完整衔接 <code>Jump_Start → Jump_Fall_Loop → Jump_F_Land</code></td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 8</strong></td><td>空手 90°/180° 转身 &amp; 冲刺结束躯干姿态</td><td>命中 <code>Unarmed_Run_Turn_R_090</code> / <code>Sprint_Turn_L_180</code>；最小前倾 <code>-2.9°</code> 无异常后仰</td><td><span class="badge teal">PASS</span></td></tr>
+          <tr><td><strong>Stage 9</strong></td><td>40° 防遮挡、软碰撞、空手下蹲与 UpperBody</td><td>近距防遮挡侧偏 <code>26.4°</code>；软碰撞生效；下蹲 <code>190 cm/s</code>；<code>UpperBody</code> 权重 <code>1.00</code></td><td><span class="badge teal">PASS</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details class="source" id="src-commands">
+      <summary>命令行 · 一键编译 Editor、批量锁根、重建 M1 资产与跑通 9 阶段验收</summary>
+      <div class="filepath">PowerShell 无头命令行（CodePBZ 根目录）</div>
+      <pre><code># 1. 编译 CodePBZEditor
+&amp; "F:\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" CodePBZEditor Win64 Development -Project="f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -WaitMutex -FromMsBuild
+
+# 2. 批量配置 985 条现役动画双轨锁根 (ADR-03)
+&amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -ExecutePythonScript="f:\workspace\projects\CodePBZ\UnrealProject\Scripts\ue_configure_pbz_root_motion.py" -unattended -nop4 -nosplash -NullRHI -stdout -FullStdOutLogOutput
+
+# 3. 重建 18 个 PoseSearchDB / Chooser / 5 相机 / 21 IA+IMC / CombatRoom 场景
+&amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -ExecutePythonScript="f:\workspace\projects\CodePBZ\UnrealProject\Scripts\ue_build_m1_3c_assets.py" -unattended -nop4 -nosplash -NullRHI -stdout -FullStdOutLogOutput
+
+# 4. 运行 9 阶段 32 项自动化实机验收
+&amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" "/Game/Maps/CombatRoom" -game -ResX=1280 -ResY=720 -WINDOWED -nosplash -unattended -PBZ3CAutoTestReport="f:\workspace\projects\CodePBZ\Docs\pbz_m1_3c_verification.json" -stdout -FullStdOutLogOutput</code></pre>
+    </details>
+
+    <div class="callout" style="margin-top:26px;">
+      <b>下一篇预告（M2）：</b>在 M1 这套零漂移 3C 底座之上，M2 将引入 <strong>GAS 杀气（Shachi）三通道经济</strong>、<strong>Start/Act/Combo/Recovery 四相 Montage 通知</strong>、<strong>亚帧双刃武器扫掠（开启 <code>pbz.DrawMeleeSweeps 1</code> Debug 录屏）</strong>与唐横刀/双刀 49 招式连段派生，敬请期待！
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ 图解教程系列 · M1（工程地基与武侠 3C 闭环）· UE 5.8</span>
+  <a href="../">← 返回教程系列总览</a>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="章节与代码搜索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节、插件名、CVar 或 C++ 源码关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="../shared/tutorial.js"></script>
+<script>
+(() => {
+  const sim = document.getElementById('chooser-sim');
+  if (!sim) return;
+
+  const DB_DATA = {
+    PSD_Hun_Unarmed_Idle:            { n: 1,  f: 155,  desc: '空手原地待机库' },
+    PSD_Hun_Unarmed_Locomotion:      { n: 45, f: 1444, desc: '空手自由走/跑/冲刺、90° 与 180° 原生转身库' },
+    PSD_Hun_Unarmed_LockStrafe:      { n: 65, f: 3645, desc: '空手硬锁定 4 向横移步伐库' },
+    PSD_Hun_Unarmed_Jump:            { n: 50, f: 5049, desc: '空手起跳 / 滞空 / 轻重落地缓冲库' },
+    PSD_Hun_Unarmed_CrouchIdle:      { n: 1,  f: 101,  desc: '空手潜行下蹲原地待机库（CameraType.Crouch）' },
+    PSD_Hun_Unarmed_CrouchLocomotion:{ n: 70, f: 3629, desc: '空手潜行下蹲移动与折返库（190 cm/s）' },
+    PSD_Hun_TangBlade_Idle:          { n: 1,  f: 157,  desc: '持唐横刀原地待机库' },
+    PSD_Hun_TangBlade_StanceIdle:    { n: 1,  f: 101,  desc: '持唐横刀防御架势原地待机库' },
+    PSD_Hun_TangBlade_Locomotion:    { n: 44, f: 1421, desc: '持唐横刀自由跑动、异向起步与 180° 折返库' },
+    PSD_Hun_TangBlade_LockStrafe:    { n: 68, f: 3410, desc: '持唐横刀硬锁定 4 向横移步伐库' },
+    PSD_Hun_TangBlade_Stance:        { n: 38, f: 2428, desc: '持唐横刀防御架势 4 向步伐库（300 cm/s）' },
+    PSD_Hun_TangBlade_Jump:          { n: 53, f: 5046, desc: '持唐横刀起跳 / 滞空 / 落地缓冲库' },
+    PSD_Hun_DoubleBlade_Idle:        { n: 1,  f: 234,  desc: '持双刀原地待机库' },
+    PSD_Hun_DoubleBlade_StanceIdle:  { n: 1,  f: 91,   desc: '持双刀防御架势原地待机库' },
+    PSD_Hun_DoubleBlade_Locomotion:  { n: 47, f: 1506, desc: '持双刀自由跑动、异向起步与 180° 折返库' },
+    PSD_Hun_DoubleBlade_LockStrafe:  { n: 65, f: 3687, desc: '持双刀硬锁定 4 向横移步伐库' },
+    PSD_Hun_DoubleBlade_Stance:      { n: 38, f: 3394, desc: '持双刀防御架势 4 向步伐库（300 cm/s）' },
+    PSD_Hun_DoubleBlade_Jump:        { n: 50, f: 5043, desc: '持双刀起跳 / 滞空 / 落地缓冲库' },
+  };
+
+  let state = { att: 'TangBlade', air: false, crouch: false, stance: false, lock: false, idle: false };
+
+  function evaluate() {
+    let effAtt = state.att;
+    let note = '按 CHT_Hun_Locomotion 六列条件顺序匹配。';
+    if (state.crouch && !state.air && effAtt !== 'Unarmed') {
+      effAtt = 'Unarmed';
+      note = '触发原作规则：进入下蹲时自动收刀切换至 Unarmed，同步压入 CameraType.Crouch。';
+    }
+    let db = '';
+    if (state.air) {
+      db = `PSD_Hun_${effAtt}_Jump`;
+      note = 'bIsAirborne = true 优先路由至对应姿态跳跃库（配合 3 阶段覆盖状态机）。';
+    } else if (effAtt === 'Unarmed' && state.crouch) {
+      db = state.idle ? 'PSD_Hun_Unarmed_CrouchIdle' : 'PSD_Hun_Unarmed_CrouchLocomotion';
+    } else if (effAtt !== 'Unarmed' && state.stance) {
+      db = state.idle ? `PSD_Hun_${effAtt}_StanceIdle` : `PSD_Hun_${effAtt}_Stance`;
+      note = '持刀防御架势会强制将移速锁定在 StanceExplicitWalkSpeed = 300.0 cm/s。';
+    } else if (state.idle) {
+      db = `PSD_Hun_${effAtt}_Idle`;
+    } else if (state.lock) {
+      db = `PSD_Hun_${effAtt}_LockStrafe`;
+    } else {
+      db = `PSD_Hun_${effAtt}_Locomotion`;
+    }
+
+    const info = DB_DATA[db];
+    document.getElementById('simDbName').textContent = db;
+    document.getElementById('simDbDesc').textContent = info.desc;
+    document.getElementById('simStats').innerHTML =
+      `<span class="badge">${info.n} 动画</span>` +
+      `<span class="badge teal">${info.f.toLocaleString()} 帧</span>` +
+      `<span class="badge gold">状态标签: Attitude.${effAtt}</span>`;
+    document.getElementById('simRuleNote').textContent = note;
+  }
+
+  for (const btn of sim.querySelectorAll('.sim-att')) {
+    btn.addEventListener('click', () => {
+      state.att = btn.dataset.att;
+      for (const b of sim.querySelectorAll('.sim-att')) b.setAttribute('aria-pressed', String(b === btn));
+      evaluate();
+    });
+  }
+  for (const btn of sim.querySelectorAll('.sim-toggle')) {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.flag;
+      state[k] = !state[k];
+      btn.setAttribute('aria-pressed', String(state[k]));
+      evaluate();
+    });
+  }
+  evaluate();
+})();
+</script>
+</body>
+</html>

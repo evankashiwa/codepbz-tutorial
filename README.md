@@ -1,0 +1,35 @@
+# CodePBZ 图解教程系列（UE 5.8）
+
+**[在线交互阅读（GitHub Pages）](https://evankashiwa.github.io/codepbz-tutorial/)** · **[M1：工程地基与武侠 3C 核心闭环](https://evankashiwa.github.io/codepbz-tutorial/m1/)** · **[CodePBZ 主工程（本地）](../CodePBZ)**
+
+本仓库存放基于 **Unreal Engine 5.8** 复刻《影之刃零》（`ProjectPBZ`）核心玩法与战斗系统的**系列图解教程**。所有里程碑教程遵循同一套结构规范、可视化设计、UE 编辑器配置实拍与 3D Debug 演示标准（详见 [`TUTORIAL_SPEC.md`](TUTORIAL_SPEC.md)）。
+
+---
+
+## 系列目录
+
+| 里程碑 | 专题标题 | 核心覆盖内容 | 状态 | 在线入口 |
+| :--- | :--- | :--- | :---: | :--- |
+| **M0 + M1** | 工程地基与武侠 3C 核心闭环 | 引擎插件总览、ADR-03 双轨锁根、高速折返曲线移动、7 模式旋转栈、双球体软碰撞、三射线防坠崖、18 库 Motion Matching & Chooser、三桶输入缓冲、5 曲线软锁与 Tag 优先级相机栈 | **已发布** | [进入 M1 图解](https://evankashiwa.github.io/codepbz-tutorial/m1/) |
+| **M2** | 战斗框架、杀气经济与双武器连招 | GAS 杀气三通道经济、四相 Montage 通知状态机、亚帧双刃扫掠检测、双武器 49 招式派生与易武 | 规划中 | — |
+| **M3** | 预测式拼刀、弹反与鬼步绕背 | `240ms` 预握手拼刀框架、8 向精准弹反判定与 `60° FOV` 推镜演武 | 规划中 | — |
+| **M4** | 顿帧、破防硬直与双人同步处决 | `ContextualAnimation` + `MotionWarping` 多通道坡度对齐处决 | 规划中 | — |
+| **M5** | 人形枪兵同构 AI 与群战导演 | `GameplayStateTree` + `SmartObjects` + `TensionMeter` 动态令牌调度 | 规划中 | — |
+
+---
+
+<details>
+<summary>离线阅读与本地预览说明</summary>
+
+1. 克隆或下载本仓库 ZIP：[`codepbz-tutorial-main.zip`](https://github.com/evankashiwa/codepbz-tutorial/archive/refs/heads/main.zip)。
+2. 保留根目录下的 `shared/`、各里程碑目录（如 `m1/`）及配套 `media/` 资源。
+3. 在仓库根目录运行轻量静态服务器并用 Chrome / Edge 打开：
+
+```bash
+python -m http.server 8080
+# 打开 http://localhost:8080/m1/
+```
+
+> 说明：由于教程内的演示视频与跨文件共享脚本采用相对路径加载，通过本地 HTTP 服务打开可以获得最佳播放与检索体验。
+
+</details>
