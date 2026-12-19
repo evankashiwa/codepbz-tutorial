@@ -24,7 +24,6 @@
       <a href="#animation">04 运动匹配</a>
       <a href="#input">05 输入缓冲</a>
       <a href="#camera">06 索敌相机</a>
-      <a href="#appendix">附录验收</a>
     </nav>
     <div class="nav-tools">
       <button type="button" class="pill-btn" id="catalogOpen">目录</button>
@@ -1059,9 +1058,6 @@ if (OutwardDot &gt; 0.0f)
     <p>
       纯 PoseSearch 在跳跃时容易因脚部距离相似而在空中误判落地帧，因此 <code>UPBZJumpAnimController</code> 在 <code>BlendStack</code> 之上接管 <strong>Takeoff → FallLoop → Landing</strong> 三阶段覆盖：构建期自动烘焙起跳/落地片段时机，起跳时根据当前左右前导脚（<code>IsLeftFootLeading</code>）选择 <code>Lfoot / Rfoot</code> 对应起跳，落地瞬间按冲击速度切入轻/重触地缓冲，并在结束时强制切回 Motion Matching。而行进间按住 <kbd>1</kbd> 拔刀时，动画被封装为 <code>"UpperBody"</code> 动态 Montage，经 <code>FAnimNode_PBZUpperBodyLayeredSlot</code> 按 <code>spine_01</code> 及子骨掩码混合，下半身跑动零打断。
     </p>
-    <div class="callout gold">
-      <b>UE 5.8 踩坑记录：<code>UpperBody</code> 动态 Montage 劫持全身 Root Motion</b> — 因为 <code>Hun_TangBlade_WeaponOut</code> 等拔刀序列按 ADR-03 开启了 <code>EnableRootMotion = true</code>，而 UE 5.8 的 <code>UAnimMontage::HasRootMotion()</code> 只检查底层序列是否开启了根运动（不区分 Slot 名字），直接调用 <code>Montage_Play()</code> 会导致 <code>CMC</code> 误以为全身正在播放根运动动画，从而用原地拔刀动画几乎为 0 的根位移把奔跑中的角色“刹停在原地”。解决办法是在 <code>UPBZEquipmentComponent::PlayUpperBodyActionSequence()</code> 里同时关闭动态 Montage 的根位移/旋转标记，并在播放实例上显式调用 <code>MontageInst-&gt;PushDisableRootMotion()</code>（实测拔刀全程速度保持 <code>≥ 539.6 cm/s</code>、持续前进 <code>401.2 cm</code>）。
-    </div>
 
     <div class="video-board" id="demo-jump">
       <div class="video-head">
@@ -1512,80 +1508,6 @@ if (FMath::Abs(CurrentYawDelta) &gt; 14.0f)
 }
 SmoothedShoulderSideFactor = FMath::FInterpTo(SmoothedShoulderSideFactor, NearYawSideSign, DeltaTime, 3.8f);
 const float DesiredNearYawOffset = CurrentBlendedSettings.NearTargetYawOffsetDeg * NearAlpha * SmoothedShoulderSideFactor;</code></pre>
-    </details>
-  </section>
-
-  <!-- ==================== 附录 ==================== -->
-  <section id="appendix">
-    <div class="num"><span>APPENDIX</span> 调试排错、命令行构建与 9 阶段实机验收报告</div>
-    <h2>复现构建、Debug HUD 使用规范与全量实测数据</h2>
-
-    <div class="callout gold">
-      <b>调试 HUD 使用规范：</b>正常游玩、录屏与对外演示时请保持 <strong>Debug HUD 关闭</strong>（按下 <kbd>H</kbd> 或执行 <code>pbz.DebugHUD 0</code>，仅保留 3D 锁定准星）。只有在排查具体问题时才临时开启左上角遥测面板或对应的 3D 空间绘制 <strong>CVar</strong>（Console Variable，控制台变量）。
-    </div>
-
-    <div class="spread">
-      <div>
-        <div class="data-table" style="margin:0;">
-          <table>
-            <caption>Debug 控制台变量速查表（默认全为 0 关闭状态，<code>pbz.DebugHUD</code> 支持 <kbd>H</kbd> 快捷键）</caption>
-            <thead><tr><th>Console Variable</th><th>默认</th><th>可视化内容</th></tr></thead>
-            <tbody>
-              <tr><td><code>pbz.DebugHUD 0/1</code></td><td class="numcol">1 (录制关)</td><td>左上角 3C/MotionMatching/输入缓冲遥测面板</td></tr>
-              <tr><td><code>pbz.DrawEnemyOverheadBars 0/1</code></td><td class="numcol">1 (M1关)</td><td>M2 敌兵头顶血量与杀气条</td></tr>
-              <tr><td><code>pbz.DrawTrajectoryDebug 0/1</code></td><td class="numcol">0</td><td>主角历史轨迹（青）与同步转角后的预测轨迹/箭头（金）</td></tr>
-              <tr><td><code>a.AnimNode.PoseHistory.DebugDrawTrajectory 0/1</code></td><td class="numcol">0</td><td>UE 原生 PoseSearchHistory 样本点与速度线绘制</td></tr>
-              <tr><td><code>pbz.DrawLedgeDebug 0/1</code></td><td class="numcol">0</td><td>高台防坠落 3 射线探空（红/绿）、悬崖内法线与切向速度钳制</td></tr>
-              <tr><td><code>pbz.DrawSoftCollisionDebug 0/1</code></td><td class="numcol">0</td><td><code>pelvis/spine_03</code> 双球体碰撞线框与排斥矢量</td></tr>
-              <tr><td><code>pbz.DrawTargetingCameraDebug 0/1</code></td><td class="numcol">0</td><td>5 曲线软锁射线、硬锁目标圈、LazyYaw 椭圆与群战重心</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div>
-        <figure class="ue" style="margin:0;">
-          <button type="button" class="photo">
-            <img src="media/shot_appendix_debughud.png" alt="仅用于排错参考的左上角 Debug HUD 遥测面板全貌">
-          </button>
-          <figcaption><strong>排错参考图 · 左上角 Debug HUD（<code>pbz.DebugHUD 1</code>）：</strong>可实时观测姿态、移速、折返摩擦、RotationStack、相机模式与当前命中的 PoseSearch DB/动画名（常态演示请按 <kbd>H</kbd> 隐藏）。</figcaption>
-        </figure>
-      </div>
-    </div>
-
-    <h3>9 阶段 32 项自动化实机验收结果（<code>Docs/pbz_m1_3c_verification.json</code>）</h3>
-    <div class="data-table">
-      <table>
-        <caption><code>CombatRoom</code> 无人值守全自动验收结果（<code>allChecksPassed = true</code>）</caption>
-        <thead><tr><th>验证阶段</th><th>核心验证行为</th><th>实测关键指标</th><th>状态</th></tr></thead>
-        <tbody>
-          <tr><td><strong>Stage 0</strong></td><td>静止转镜头稳定性 &amp; 全帧根骨偏移（模型相对胶囊体）</td><td>朝向偏航偏移 <code>0.00°</code>、无误迈步、全帧根骨偏移 <code>0.00 cm</code></td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 1</strong></td><td>异向转身起步 → 疾跑 → 180° 折返急停 &amp; 敌步幅</td><td>命中 <code>Walk_Reface_Start_F_R_180</code>；折返摩擦 <code>28.0</code>（2 独立 Turn 片段）；松手滑行 <code>6.6 cm</code> 后回到 <code>Idle_Loop</code></td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 2</strong></td><td><code>CHT_Hun_Locomotion</code> 三姿态切换</td><td>实时命中 10 个细分 PoseSearch 数据库</td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 3</strong></td><td>起锁、拒选高台兵、架势横移与群战镜头距离</td><td>架势速 <code>300.0 cm/s</code>；<code>Combat.Group</code> 激活；锁定移动单帧臂长最大变化 <code>1.12 cm</code></td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 4</strong></td><td>近身侧闪 0.35s 缓冲、无敌帧与 LazyYaw</td><td>Root Motion 推进 <code>660 cm</code>；<code>Combat.Invulnerable</code> 生效；椭圆死区有效抑制镜头急转</td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 5</strong></td><td>静止不跟转、视锥内切锁与 60° FOV 特写拉近</td><td>静止与切锁朝向偏航偏移均 <code>0.00°</code>；100% 拒选镜头外目标；<code>HoldDeflect</code> 60° 特写拉近生效</td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 6</strong></td><td>+260 cm 高台冲刺 + Root Motion 闪避防坠落</td><td><code>LedgeClamp</code> 触发并安全停留台面</td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 7</strong></td><td>原地跳与奔跑跳三阶段流程</td><td>跳高 <code>110.3 cm</code>；完整衔接 <code>Jump_Start → Jump_Fall_Loop → Jump_F_Land</code></td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 8</strong></td><td>空手 90°/180° 转身 &amp; 冲刺结束躯干姿态</td><td>命中 <code>Unarmed_Run_Turn_R_090</code> / <code>Sprint_Turn_L_180</code>；最小前倾 <code>-2.9°</code> 无异常后仰</td><td><span class="badge teal">PASS</span></td></tr>
-          <tr><td><strong>Stage 9</strong></td><td>近距 40° 侧偏避让、软碰撞、空手下蹲与 UpperBody</td><td>近距防遮挡侧偏 <code>26.4°</code>；软碰撞生效；下蹲 <code>190 cm/s</code>；<code>UpperBody</code> 权重 <code>1.00</code></td><td><span class="badge teal">PASS</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <details class="source shell" id="src-commands">
-      <summary>命令行 · 一键编译 Editor、批量配置根运动、重建 M1 资产与跑通 9 阶段验收</summary>
-      <div class="filepath">PowerShell 命令行（CodePBZ 根目录）</div>
-      <pre><code class="language-ps1"># 1. 编译 CodePBZEditor
-&amp; "F:\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" CodePBZEditor Win64 Development -Project="f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -WaitMutex -FromMsBuild
-
-# 2. 批量配置 985 条现役动画的 Root Motion 与 ForceRootLock 参数 (ADR-03)
-&amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -ExecutePythonScript="f:\workspace\projects\CodePBZ\UnrealProject\Scripts\ue_configure_pbz_root_motion.py" -unattended -nop4 -nosplash -NullRHI -stdout -FullStdOutLogOutput
-
-# 3. 重建 18 个 PoseSearchDB / Chooser / 5 相机 / 21 IA+IMC / CombatRoom 场景
-&amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -ExecutePythonScript="f:\workspace\projects\CodePBZ\UnrealProject\Scripts\ue_build_m1_3c_assets.py" -unattended -nop4 -nosplash -NullRHI -stdout -FullStdOutLogOutput
-
-# 4. 运行 9 阶段 32 项自动化实机验收
-&amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" "/Game/Maps/CombatRoom" -game -ResX=1280 -ResY=720 -WINDOWED -nosplash -unattended -PBZ3CAutoTestReport="f:\workspace\projects\CodePBZ\Docs\pbz_m1_3c_verification.json" -stdout -FullStdOutLogOutput</code></pre>
     </details>
 
     <div class="callout" style="margin-top:26px;">
