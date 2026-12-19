@@ -1059,6 +1059,9 @@ if (OutwardDot &gt; 0.0f)
     <p>
       纯 PoseSearch 在跳跃时容易因脚部距离相似而在空中误判落地帧，因此 <code>UPBZJumpAnimController</code> 在 <code>BlendStack</code> 之上接管 <strong>Takeoff → FallLoop → Landing</strong> 三阶段覆盖：构建期自动烘焙起跳/落地片段时机，起跳时根据当前左右前导脚（<code>IsLeftFootLeading</code>）选择 <code>Lfoot / Rfoot</code> 对应起跳，落地瞬间按冲击速度切入轻/重触地缓冲，并在结束时强制切回 Motion Matching。而行进间按住 <kbd>1</kbd> 拔刀时，动画被封装为 <code>"UpperBody"</code> 动态 Montage，经 <code>FAnimNode_PBZUpperBodyLayeredSlot</code> 按 <code>spine_01</code> 及子骨掩码混合，下半身跑动零打断。
     </p>
+    <div class="callout gold">
+      <b>UE 5.8 踩坑记录：<code>UpperBody</code> 动态 Montage 劫持全身 Root Motion</b> — 因为 <code>Hun_TangBlade_WeaponOut</code> 等拔刀序列按 ADR-03 开启了 <code>EnableRootMotion = true</code>，而 UE 5.8 的 <code>UAnimMontage::HasRootMotion()</code> 只检查底层序列是否开启了根运动（不区分 Slot 名字），直接调用 <code>Montage_Play()</code> 会导致 <code>CMC</code> 误以为全身正在播放根运动动画，从而用原地拔刀动画几乎为 0 的根位移把奔跑中的角色“刹停在原地”。解决办法是在 <code>UPBZEquipmentComponent::PlayUpperBodyActionSequence()</code> 里同时关闭动态 Montage 的根位移/旋转标记，并在播放实例上显式调用 <code>MontageInst-&gt;PushDisableRootMotion()</code>（实测拔刀全程速度保持 <code>≥ 539.6 cm/s</code>、持续前进 <code>401.2 cm</code>）。
+    </div>
 
     <div class="video-board" id="demo-jump">
       <div class="video-head">
