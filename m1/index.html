@@ -101,10 +101,83 @@
 
     <div class="board">
       <div class="figurehead">
-        <span>图解 · CodePBZ M1 单帧 3C 数据流向（GameThread → PostPhysics）</span>
-        <small>点击章节标题可直接跳转对应原理与录屏</small>
+        <span>架构图 · CodePBZ M1 3C 系统分层与单帧执行时序</span>
+        <small>点击下方卡片标题可直达对应原理与录屏</small>
       </div>
-      <div class="flowgrid">
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 336" role="img" aria-label="CodePBZ M1 3C 系统分层与单帧执行时序图">
+          <defs>
+            <marker id="arr-b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#6f8fb9"/>
+            </marker>
+            <marker id="arr-t1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+          <!-- Top Layer: Input -->
+          <rect x="16" y="12" width="968" height="82" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="32" y="31" font-size="11.5" font-weight="700" fill="#2049b8">输入层（INPUT LAYER · EnhancedInput）</text>
+          <rect x="32" y="42" width="150" height="40" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="107" y="66" text-anchor="middle" font-size="13" font-weight="600" fill="#142747">键鼠 / 手柄输入</text>
+          <rect x="214" y="42" width="248" height="40" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="338" y="60" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">UPBZInputModeLocalPlayerSubsystem</text>
+          <text x="338" y="75" text-anchor="middle" font-size="11" fill="#4f607a">Tag 优先级 IMC 栈</text>
+          <rect x="494" y="42" width="204" height="40" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="596" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#142747" class="mono">UPBZInputComponent</text>
+          <text x="596" y="75" text-anchor="middle" font-size="11" fill="#4f607a">短/长按与冷却自定义触发器</text>
+          <rect x="730" y="42" width="236" height="40" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="848" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#142747" class="mono">UPBZInputBufferComponent</text>
+          <text x="848" y="75" text-anchor="middle" font-size="11" fill="#4f607a">分级路由 + 0.35s 缓冲池</text>
+          <line x1="182" y1="62" x2="212" y2="62" stroke="#6f8fb9" stroke-width="1.8" marker-end="url(#arr-g1)"/>
+          <line x1="462" y1="62" x2="492" y2="62" stroke="#6f8fb9" stroke-width="1.8" marker-end="url(#arr-g1)"/>
+          <line x1="698" y1="62" x2="728" y2="62" stroke="#6f8fb9" stroke-width="1.8" marker-end="url(#arr-g1)"/>
+
+          <!-- Middle Layer: Tick Order Chain -->
+          <rect x="16" y="114" width="968" height="114" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="500" y="134" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">角色主执行链（APBZPlayerCharacter · AddTickPrerequisiteComponent 强约束执行顺序）</text>
+          <rect x="32" y="146" width="286" height="68" rx="8" fill="#fff" stroke="#2049b8" stroke-width="1.8"/>
+          <text x="175" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">① CMC TICK</text>
+          <text x="175" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#142747" class="mono">UPBZCharacterMovementComponent</text>
+          <text x="175" y="203" text-anchor="middle" font-size="11.5" fill="#4f607a">当帧转向曲线 · 朝向栈 · 软碰撞 · 防坠落</text>
+
+          <rect x="357" y="146" width="286" height="68" rx="8" fill="#fff" stroke="#2049b8" stroke-width="1.8"/>
+          <text x="500" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">② ANIM UPDATE &amp; EVAL</text>
+          <text x="500" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#142747" class="mono">UPBZAnimInstance + Proxy</text>
+          <text x="500" y="203" text-anchor="middle" font-size="11.5" fill="#4f607a">轨迹预测 · 18 库 Chooser · 四阶段求值</text>
+
+          <rect x="682" y="146" width="284" height="68" rx="8" fill="#fff" stroke="#056b5c" stroke-width="1.8"/>
+          <text x="824" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">③ TG_PostPhysics</text>
+          <text x="824" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#142747" class="mono">Targeting + UPBZCameraComponent</text>
+          <text x="824" y="203" text-anchor="middle" font-size="11.5" fill="#4f607a">5 曲线软锁 · 相机栈 · 6 步物理求解</text>
+
+          <!-- Arrows from Top to Middle -->
+          <path d="M596,82 L596,104 L175,104 L175,144" fill="none" stroke="#6f8fb9" stroke-width="1.6" marker-end="url(#arr-g1)"/>
+          <line x1="848" y1="82" x2="848" y2="144" stroke="#6f8fb9" stroke-width="1.6" marker-end="url(#arr-g1)"/>
+          <!-- Thick execution order arrows -->
+          <line x1="318" y1="180" x2="355" y2="180" stroke="#2049b8" stroke-width="2.4" marker-end="url(#arr-b1)"/>
+          <line x1="643" y1="180" x2="680" y2="180" stroke="#2049b8" stroke-width="2.4" marker-end="url(#arr-b1)"/>
+          <text x="336" y="172" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2049b8">先于</text>
+          <text x="661" y="172" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2049b8">先于</text>
+
+          <!-- Bottom Layer: Shared State & Data -->
+          <rect x="16" y="248" width="968" height="74" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <rect x="32" y="264" width="290" height="29" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="177" y="283" text-anchor="middle" font-size="11.5" font-weight="600" fill="#142747" class="mono">UPBZAbilitySystemComponent (GAS)</text>
+          <rect x="355" y="264" width="290" height="29" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="500" y="283" text-anchor="middle" font-size="11.5" font-weight="600" fill="#142747">98 项原生 GameplayTags 状态标签</text>
+          <rect x="678" y="264" width="288" height="29" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="822" y="283" text-anchor="middle" font-size="11.5" font-weight="600" fill="#142747" class="mono">DA_HeroConfig_Hun (主数据资产)</text>
+          <text x="500" y="313" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">共享状态与数据层（向上提供状态标签、姿态门控与静态资产引用）</text>
+
+          <line x1="177" y1="264" x2="177" y2="216" stroke="#8d490b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t1)"/>
+          <line x1="500" y1="264" x2="500" y2="216" stroke="#8d490b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t1)"/>
+          <line x1="822" y1="264" x2="822" y2="216" stroke="#8d490b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t1)"/>
+        </svg>
+      </div>
+      <div class="flowgrid" style="border-top:1px solid var(--line);">
         <div>
           <small>01 · INPUT</small>
           <b><a href="#input">IMC 栈与输入缓冲</a></b>
@@ -290,25 +363,54 @@
 
     <div class="board">
       <div class="figurehead">
-        <span>架构图 · 敌我共用类层级与核心组件装配</span>
-        <small>PBZCharacterBase → Player / NPC</small>
+        <span>架构图 · 敌我共用角色类继承树与组件装配</span>
+        <small>UML 继承关系（空心三角箭头指向父类）</small>
       </div>
-      <div class="flowgrid cols-3">
-        <div>
-          <small>BASE · APBZCharacterBase</small>
-          <b>敌我共用基类</b>
-          <span>默认将 CMC 替换为 <code>UPBZCharacterMovementComponent</code>；自带 <code>ASC</code>、<code>MotionWarpingComponent</code>、姿态 Tag 容器、胶囊体/网格忽略 <code>ECC_Camera</code>（相机碰撞通道），并强制 <code>Mesh</code> 在 <code>CMC</code> 之后 Tick。</span>
-        </div>
-        <div>
-          <small>PLAYER · APBZPlayerCharacter</small>
-          <b>主角专属组件</b>
-          <span><code>Hun_Skin</code> + <code>Hun_Hair</code>（<code>LeaderPose</code>）+ 5 个武器/刀鞘 <strong>Socket</strong>（骨骼插槽）网格；挂载 <code>UPBZCameraComponent</code>、<code>UPBZTargetingComponent</code>、<code>UPBZInputBufferComponent</code>、<code>UPBZDodgeComponent</code>。</span>
-        </div>
-        <div>
-          <small>NPC · APBZNPCCharacter</small>
-          <b>枪兵靶桩（1:1 步幅）</b>
-          <span><code>SpearMan_Purple</code> + <code>SpearMan_Weapon</code>，<strong>NPC</strong>（非玩家角色）编辑器下序列化 <code>SpearMan_Battle_Idle</code> 直立待机；运行时测量序列真实根速度动态缩放 <code>PlayRate</code> 避免脚底滑步。</span>
-        </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 342" role="img" aria-label="敌我共用角色类继承树与组件装配图">
+          <defs>
+            <marker id="inh" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto">
+              <path d="M1,1 L11,6 L1,11 z" fill="#fff" stroke="#4f607a" stroke-width="1.6"/>
+            </marker>
+          </defs>
+          <!-- ACharacter -->
+          <rect x="340" y="14" width="320" height="52" rx="8" fill="#f4f7fb" stroke="#9db0ca" stroke-width="1.6"/>
+          <text x="500" y="36" text-anchor="middle" font-size="14" font-weight="700" fill="#142747" class="mono">ACharacter</text>
+          <text x="500" y="55" text-anchor="middle" font-size="11.5" fill="#4f607a">UE 5.8 引擎内置角色基类</text>
+
+          <!-- APBZCharacterBase -->
+          <rect x="190" y="104" width="620" height="90" rx="9" fill="#eaf1ff" stroke="#2049b8" stroke-width="2"/>
+          <text x="500" y="128" text-anchor="middle" font-size="14.5" font-weight="700" fill="#2049b8" class="mono">APBZCharacterBase（敌我共用基类）</text>
+          <text x="500" y="150" text-anchor="middle" font-size="12" fill="#142747">• 替换 CMC 为 <tspan class="mono" font-weight="600">UPBZCharacterMovementComponent</tspan>　• 强制 Mesh 依赖 CMC 先 Tick</text>
+          <text x="500" y="170" text-anchor="middle" font-size="12" fill="#142747">• 自带 <tspan class="mono" font-weight="600">ASC</tspan> (GAS) · <tspan class="mono" font-weight="600">UMotionWarpingComponent</tspan> · GameplayTag 容器</text>
+          <text x="500" y="187" text-anchor="middle" font-size="11" fill="#4f607a">• 胶囊体与骨骼网格统一忽略 ECC_Camera（相机碰撞通道）</text>
+
+          <!-- Arrow Base -> ACharacter -->
+          <line x1="500" y1="104" x2="500" y2="68" stroke="#4f607a" stroke-width="1.8" marker-end="url(#inh)"/>
+
+          <!-- Sibling inheritance orthogonal lines -->
+          <line x1="260" y1="234" x2="260" y2="214" stroke="#4f607a" stroke-width="1.8"/>
+          <line x1="740" y1="234" x2="740" y2="214" stroke="#4f607a" stroke-width="1.8"/>
+          <line x1="260" y1="214" x2="740" y2="214" stroke="#4f607a" stroke-width="1.8"/>
+          <line x1="500" y1="214" x2="500" y2="196" stroke="#4f607a" stroke-width="1.8" marker-end="url(#inh)"/>
+
+          <!-- APBZPlayerCharacter -->
+          <rect x="44" y="234" width="432" height="92" rx="9" fill="#fff" stroke="#b82925" stroke-width="1.8"/>
+          <text x="260" y="258" text-anchor="middle" font-size="14" font-weight="700" fill="#b82925" class="mono">APBZPlayerCharacter（主角）</text>
+          <text x="260" y="279" text-anchor="middle" font-size="12" fill="#142747">• 网格：<tspan class="mono">Hun_Skin</tspan> + <tspan class="mono">Hun_Hair</tspan> (<tspan class="mono">LeaderPose</tspan>) + 5 个武器/刀鞘 Socket</text>
+          <text x="260" y="299" text-anchor="middle" font-size="11.5" fill="#4f607a">• 组件：<tspan class="mono">UPBZCameraComponent</tspan> · <tspan class="mono">UPBZTargetingComponent</tspan></text>
+          <text x="260" y="316" text-anchor="middle" font-size="11.5" fill="#4f607a"><tspan class="mono">UPBZInputBufferComponent</tspan> · <tspan class="mono">UPBZDodgeComponent</tspan></text>
+
+          <!-- APBZNPCCharacter -->
+          <rect x="524" y="234" width="432" height="92" rx="9" fill="#fff" stroke="#056b5c" stroke-width="1.8"/>
+          <text x="740" y="258" text-anchor="middle" font-size="14" font-weight="700" fill="#056b5c" class="mono">APBZNPCCharacter（敌兵 · NPC）</text>
+          <text x="740" y="279" text-anchor="middle" font-size="12" fill="#142747">• 网格：<tspan class="mono">SpearMan_Purple</tspan> + <tspan class="mono">SpearMan_Weapon</tspan>（直立待机）</text>
+          <text x="740" y="299" text-anchor="middle" font-size="11.5" fill="#4f607a">• 步幅：测量真实根速度动态缩放 <tspan class="mono">PlayRate</tspan> 避免脚底滑步</text>
+          <text x="740" y="316" text-anchor="middle" font-size="11.5" fill="#4f607a">• 标签：广播 <tspan class="mono">AI.Threat.Attacking</tspan> 参与群战构图权重</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        主角与敌兵是同级兄弟类，共同继承自 <code>APBZCharacterBase</code>，因此 M2–M4 的受击硬直、拼刀与双人同步处决可以直接共用同一套组件接口。
       </div>
     </div>
 
@@ -403,22 +505,170 @@
     <div class="num"><span>03</span> 高速转向移动、优先级朝向控制、软碰撞与边缘防坠落</div>
     <h2>输入当帧生效的三条转向曲线，让 780 cm/s 急停滑行仅 6.6 cm</h2>
     <p>
-      默认 UE <code>CharacterMovementComponent</code> 在高速奔跑时突然 180° 反向输入，会产生明显的“溜冰滑步”。<code>UPBZCharacterMovementComponent</code> 在 <code>Super::TickComponent</code> 消费输入之前，直接读取 <code>GetPendingMovementInputVector()</code> 计算当前水平速度与期望方向的夹角 <code>[0°..180°]</code>，在<strong>输入当帧</strong>实时采样三条 <code>FRuntimeFloatCurve</code>。
+      默认 UE 的 <code>CharacterMovementComponent</code>（简称 CMC）在高速奔跑时如果突然 180° 反向推摇杆/按键，会出现明显的“溜冰滑步”，而且因为参数更新晚一帧，急停起步总是慢半拍。
     </p>
+    <p>
+      <code>UPBZCharacterMovementComponent</code> 的解决办法很直接：在每一帧调用 <code>Super::TickComponent()</code> <strong>之前</strong>，先执行 <code>UpdateDynamicKinematicParameters()</code>。此时玩家本帧按下的方向还留在 <code>GetPendingMovementInputVector()</code> 里尚未被消费——代码立刻算出“当前移动方向”与“玩家新输入方向”之间的水平夹角 <code>CurrentTurnAngleDeg</code>（<code>0°</code> 表示继续直行，<code>180°</code> 表示原地掉头），按这个角度实时查 <strong>3 条曲线</strong>，并把结果直接写回 UE 原生的 <code>GroundFriction</code>、<code>MaxAcceleration</code> 和 <code>RotationRate.Yaw</code>。紧接着同一帧进入 <code>Super::TickComponent()</code> 时，UE 立刻就用上了新参数，所以叫<strong>“输入当帧生效”</strong>。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 输入当帧转向曲线执行时序与三条曲线形状（0° → 180°）</span>
+        <small>PBZCharacterMovementComponent.cpp · UpdateDynamicKinematicParameters</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 412" role="img" aria-label="输入当帧转向曲线执行时序与三条曲线趋势图">
+          <defs>
+            <marker id="arr-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-mg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+          <!-- Top flow: single frame TickComponent -->
+          <rect x="16" y="12" width="968" height="150" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="32" y="32" font-size="11.5" font-weight="700" fill="#2049b8">单帧 TickComponent() 内部执行顺序：在 UE 消费输入之前，先改好物理参数</text>
+
+          <rect x="32" y="46" width="188" height="62" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="126" y="67" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">① 读取未消费输入</text>
+          <text x="126" y="84" text-anchor="middle" font-size="10.5" fill="#142747" class="mono">PendingInput2D</text>
+          <text x="126" y="100" text-anchor="middle" font-size="10.5" fill="#4f607a">+ 当前水平速度 Vel2D</text>
+
+          <rect x="246" y="46" width="176" height="62" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="334" y="67" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">② 计算转向夹角</text>
+          <text x="334" y="85" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">θ ∈ [0°, 180°]</text>
+          <text x="334" y="101" text-anchor="middle" font-size="10.5" fill="#4f607a">0° 直行 · 180° 掉头</text>
+
+          <rect x="448" y="46" width="248" height="62" rx="7" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.6"/>
+          <text x="572" y="67" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">③ 查 3 条曲线 + 步态档位</text>
+          <text x="572" y="84" text-anchor="middle" font-size="10.5" fill="#142747" class="mono">GroundFriction / MaxAccel</text>
+          <text x="572" y="100" text-anchor="middle" font-size="10.5" fill="#142747" class="mono">RotationRate.Yaw / MaxWalkSpeed</text>
+
+          <rect x="722" y="46" width="244" height="62" rx="7" fill="#edf8f5" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="844" y="67" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">④ 同帧 Super::TickComponent</text>
+          <text x="844" y="84" text-anchor="middle" font-size="10.5" fill="#142747">立即按新参数执行</text>
+          <text x="844" y="100" text-anchor="middle" font-size="10.5" fill="#4f607a" class="mono">CalcVelocity + PhysicsRotation</text>
+
+          <line x1="220" y1="77" x2="244" y2="77" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-m)"/>
+          <line x1="422" y1="77" x2="446" y2="77" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-m)"/>
+          <line x1="696" y1="77" x2="720" y2="77" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-m)"/>
+
+          <!-- Branch note for zero input -->
+          <rect x="284" y="122" width="682" height="28" rx="6" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="625" y="140" text-anchor="middle" font-size="10.8" fill="#5e401c">若松开所有方向键（输入加速度 = 0）：UE 自动改用独立制动参数 BrakingFriction = 18.0 与 BrakingDeceleration = 4200</text>
+          <path d="M126,108 L126,136 L282,136" fill="none" stroke="#8d490b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-mg)"/>
+          <text x="204" y="131" text-anchor="middle" font-size="10.5" fill="#8d490b">松手无输入时</text>
+
+          <!-- Bottom 3 Curve Charts -->
+          <!-- Chart 1: GroundFriction -->
+          <rect x="16" y="178" width="310" height="222" rx="10" fill="#fff" stroke="#d1dceb"/>
+          <text x="171" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">GroundFriction（地面摩擦）</text>
+          <text x="171" y="216" text-anchor="middle" font-size="10.5" fill="#4f607a">越大 → 旧方向惯性刹得越快</text>
+          <line x1="72" y1="232" x2="72" y2="368" stroke="#bcc9dc" stroke-width="1.2"/>
+          <line x1="72" y1="368" x2="302" y2="368" stroke="#bcc9dc" stroke-width="1.2"/>
+          <line x1="72" y1="300" x2="302" y2="300" stroke="#edf2f8" stroke-dasharray="3 3"/>
+          <line x1="72" y1="249" x2="302" y2="249" stroke="#edf2f8" stroke-dasharray="3 3"/>
+          <text x="64" y="371" text-anchor="end" font-size="10" fill="#4f607a">0</text>
+          <text x="64" y="303" text-anchor="end" font-size="10" fill="#4f607a">16</text>
+          <text x="64" y="252" text-anchor="end" font-size="10" fill="#4f607a">28</text>
+          <text x="72" y="385" text-anchor="middle" font-size="10" fill="#4f607a">0°</text>
+          <text x="149" y="385" text-anchor="middle" font-size="10" fill="#4f607a">60°</text>
+          <text x="213" y="385" text-anchor="middle" font-size="10" fill="#4f607a">110°</text>
+          <text x="264" y="385" text-anchor="middle" font-size="10" fill="#4f607a">150°</text>
+          <text x="302" y="385" text-anchor="middle" font-size="10" fill="#4f607a">180°</text>
+          <polyline points="72,331.9 148.7,323.4 212.6,300 263.7,270.3 302,249" fill="none" stroke="#2049b8" stroke-width="2.6"/>
+          <circle cx="72" cy="331.9" r="3.6" fill="#2049b8"/>
+          <circle cx="148.7" cy="323.4" r="3.6" fill="#2049b8"/>
+          <circle cx="212.6" cy="300" r="3.6" fill="#2049b8"/>
+          <circle cx="263.7" cy="270.3" r="3.6" fill="#2049b8"/>
+          <circle cx="302" cy="249" r="4.2" fill="#b82925"/>
+          <text x="78" y="324" font-size="10" fill="#2049b8" font-weight="600">8.5</text>
+          <text x="278" y="241" font-size="10.5" fill="#b82925" font-weight="700">28.0</text>
+
+          <!-- Chart 2: MaxAcceleration -->
+          <rect x="345" y="178" width="310" height="222" rx="10" fill="#fff" stroke="#d1dceb"/>
+          <text x="500" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">MaxAcceleration（最大加速度）</text>
+          <text x="500" y="216" text-anchor="middle" font-size="10.5" fill="#4f607a">越大 → 往新方向起步推力越猛</text>
+          <line x1="396" y1="232" x2="396" y2="368" stroke="#bcc9dc" stroke-width="1.2"/>
+          <line x1="396" y1="368" x2="626" y2="368" stroke="#bcc9dc" stroke-width="1.2"/>
+          <line x1="396" y1="300" x2="626" y2="300" stroke="#edf2f8" stroke-dasharray="3 3"/>
+          <line x1="396" y1="245.6" x2="626" y2="245.6" stroke="#edf2f8" stroke-dasharray="3 3"/>
+          <text x="389" y="371" text-anchor="end" font-size="10" fill="#4f607a">0</text>
+          <text x="389" y="303" text-anchor="end" font-size="10" fill="#4f607a">3k</text>
+          <text x="389" y="249" text-anchor="end" font-size="10" fill="#4f607a">5.4k</text>
+          <text x="396" y="385" text-anchor="middle" font-size="10" fill="#4f607a">0°</text>
+          <text x="473" y="385" text-anchor="middle" font-size="10" fill="#4f607a">60°</text>
+          <text x="537" y="385" text-anchor="middle" font-size="10" fill="#4f607a">110°</text>
+          <text x="588" y="385" text-anchor="middle" font-size="10" fill="#4f607a">150°</text>
+          <text x="626" y="385" text-anchor="middle" font-size="10" fill="#4f607a">180°</text>
+          <polyline points="396,313.6 472.7,302.3 536.6,281.9 587.7,261.5 626,245.6" fill="none" stroke="#056b5c" stroke-width="2.6"/>
+          <circle cx="396" cy="313.6" r="3.6" fill="#056b5c"/>
+          <circle cx="472.7" cy="302.3" r="3.6" fill="#056b5c"/>
+          <circle cx="536.6" cy="281.9" r="3.6" fill="#056b5c"/>
+          <circle cx="587.7" cy="261.5" r="3.6" fill="#056b5c"/>
+          <circle cx="626" cy="245.6" r="4.2" fill="#b82925"/>
+          <text x="401" y="306" font-size="10" fill="#056b5c" font-weight="600">2400</text>
+          <text x="598" y="238" font-size="10.5" fill="#b82925" font-weight="700">5400</text>
+
+          <!-- Chart 3: RotationRate.Yaw -->
+          <rect x="674" y="178" width="310" height="222" rx="10" fill="#fff" stroke="#d1dceb"/>
+          <text x="829" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">RotationRate.Yaw（转身角速度）</text>
+          <text x="829" y="216" text-anchor="middle" font-size="10.5" fill="#4f607a">180°÷585°/s ≈ 0.31s（匹配转身动画）</text>
+          <line x1="720" y1="232" x2="720" y2="368" stroke="#bcc9dc" stroke-width="1.2"/>
+          <line x1="720" y1="368" x2="950" y2="368" stroke="#bcc9dc" stroke-width="1.2"/>
+          <line x1="720" y1="300" x2="950" y2="300" stroke="#edf2f8" stroke-dasharray="3 3"/>
+          <line x1="720" y1="261.5" x2="950" y2="261.5" stroke="#edf2f8" stroke-dasharray="3 3"/>
+          <text x="713" y="371" text-anchor="end" font-size="10" fill="#4f607a">350</text>
+          <text x="713" y="303" text-anchor="end" font-size="10" fill="#4f607a">500</text>
+          <text x="713" y="265" text-anchor="end" font-size="10" fill="#4f607a">585</text>
+          <text x="720" y="385" text-anchor="middle" font-size="10" fill="#4f607a">0°</text>
+          <text x="797" y="385" text-anchor="middle" font-size="10" fill="#4f607a">60°</text>
+          <text x="873" y="385" text-anchor="middle" font-size="10" fill="#4f607a">120°</text>
+          <text x="950" y="385" text-anchor="middle" font-size="10" fill="#4f607a">180°</text>
+          <polyline points="720,322.7 796.7,300 873.3,279.6 950,261.5" fill="none" stroke="#8d490b" stroke-width="2.6"/>
+          <circle cx="720" cy="322.7" r="3.6" fill="#8d490b"/>
+          <circle cx="796.7" cy="300" r="3.6" fill="#8d490b"/>
+          <circle cx="873.3" cy="279.6" r="3.6" fill="#8d490b"/>
+          <circle cx="950" cy="261.5" r="4.2" fill="#b82925"/>
+          <text x="725" y="315" font-size="10" fill="#8d490b" font-weight="600">450°/s</text>
+          <text x="912" y="253" font-size="10.5" fill="#b82925" font-weight="700">585°/s</text>
+        </svg>
+      </div>
+    </div>
 
     <div class="data-table">
       <table>
-        <caption>步态移速表与转向角度动态曲线（<code>UPBZCharacterMovementComponent</code>）<span>实测冲刺松手制动滑行仅 6.6 cm</span></caption>
+        <caption>步态移速表与转向角度动态曲线对照（横轴为转向夹角 θ = 速度方向与新输入方向之差）<span>实测冲刺松手制动滑行仅 6.6 cm</span></caption>
         <thead>
-          <tr><th>物理参数 / 曲线</th><th>0°（直行）</th><th>60°（微调）</th><th>110°–120°</th><th>150°</th><th>180°（急停折返）</th><th>核心效果</th></tr>
+          <tr><th>配置项 / 曲线</th><th>写入的 UE 原生属性</th><th>0°</th><th>60°</th><th>110°–120°</th><th>150°</th><th>180°</th><th>什么时候用 / 怎么影响手感</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>GroundFrictionAngleRateCurve</code></td><td class="numcol">8.5</td><td class="numcol">10.5</td><td class="numcol">16.0</td><td class="numcol">23.0</td><td class="numcol"><strong>28.0</strong></td><td>大角度折返瞬间猛增地面摩擦刹停侧滑</td></tr>
-          <tr><td><code>MaxAccelerationAngleRateCurve</code></td><td class="numcol">2400</td><td class="numcol">2900</td><td class="numcol">3800</td><td class="numcol">4700</td><td class="numcol"><strong>5400</strong></td><td>反方向起步立刻建立推力，配合 <code>Turn_180</code> 出脚</td></tr>
-          <tr><td><code>RotationRateAngleRateCurve</code></td><td class="numcol">450°/s</td><td class="numcol">500°/s</td><td class="numcol">545°/s</td><td class="numcol">—</td><td class="numcol"><strong>585°/s</strong></td><td>匹配 ~0.32s 转身动画时长，避免原地生硬瞬转</td></tr>
-          <tr><td><strong>5 档步态移速</strong></td><td colspan="6"><code>Crouch = 190 cm/s</code> · <code>Walk = 235 cm/s</code> · <code>Stance(防御架势) = 300.0 cm/s</code> · <code>Jog = 540 cm/s</code> · <code>Sprint = 780 cm/s</code>（松手制动 <code>BrakingDecelerationWalking = 4200</code> / <code>BrakingFriction = 18.0</code>）</td></tr>
+          <tr><td style="white-space:nowrap;"><code>GroundFrictionAngleRateCurve</code></td><td style="white-space:nowrap;"><code>CMC-&gt;GroundFriction</code></td><td class="numcol">8.5</td><td class="numcol">10.5</td><td class="numcol">16.0</td><td class="numcol">23.0</td><td class="numcol"><strong>28.0</strong></td><td>按住方向键转向时生效：瞬间增大地面摩擦力，刹掉旧方向的侧滑惯性</td></tr>
+          <tr><td style="white-space:nowrap;"><code>MaxAccelerationAngleRateCurve</code></td><td style="white-space:nowrap;"><code>CMC-&gt;MaxAcceleration</code></td><td class="numcol">2400</td><td class="numcol">2900</td><td class="numcol">3800</td><td class="numcol">4700</td><td class="numcol"><strong>5400</strong></td><td>按住方向键转向时生效：单位 <code>cm/s²</code>，折返时提高新方向的加速推力</td></tr>
+          <tr><td style="white-space:nowrap;"><code>RotationRateAngleRateCurve</code></td><td style="white-space:nowrap;"><code>CMC-&gt;RotationRate.Yaw</code></td><td class="numcol">450°/s</td><td class="numcol">500°/s</td><td class="numcol">545°/s</td><td class="numcol">—</td><td class="numcol"><strong>585°/s</strong></td><td>控制角色胶囊体每秒最多转多少度，180° 耗时约 0.31s，贴合转身动画</td></tr>
+          <tr><td style="white-space:nowrap;"><strong>5 档步态移速</strong></td><td style="white-space:nowrap;"><code>CMC-&gt;MaxWalkSpeed</code></td><td colspan="6">决定“当前状态下能跑多快”：<code>Crouch = 190</code>（潜行下蹲）· <code>Walk = 235</code>（慢走）· <code>Stance = 300.0</code>（防御架势，直接锁定不插值）· <code>Jog = 540</code>（默认奔跑）· <code>Sprint = 780 cm/s</code>（长按 Shift 疾跑）；非架势态用 <code>FInterpTo</code> 平滑切换。</td></tr>
+          <tr><td style="white-space:nowrap;"><strong>松手独立制动</strong></td><td style="white-space:nowrap;"><code>BrakingDecelerationWalking</code><br><code>BrakingFriction</code></td><td colspan="6">开启 <code>bUseSeparateBrakingFriction = true</code> 后，<strong>只要完全松开方向键</strong>（输入加速度为 0），UE 便不再使用上面的 <code>GroundFriction</code>，而是改用 <code>BrakingFriction = 18.0</code>（系数 <code>2.2</code>）与 <code>BrakingDecelerationWalking = 4200 cm/s²</code>，让疾跑松手也能立刻停稳。</td></tr>
         </tbody>
       </table>
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <small class="tag">场景 1 · 按住方向键突然掉头</small>
+        <h4>3 条曲线协同“先刹住、再蹬地、同步转身”</h4>
+        <p>假设正在以 780 cm/s 向前疾跑，突然往后按 <code>S</code>（夹角 <code>180°</code>）：当帧 <code>GroundFriction</code> 升至 <strong>28.0</strong> 迅速消掉前冲惯性，<code>MaxAcceleration</code> 升至 <strong>5400</strong> 立即向后加速，<code>RotationRate.Yaw</code> 升至 <strong>585°/s</strong> 用约 0.31s 转过身去——三者配合避免“人转过去了、身体还往前滑”。</p>
+      </div>
+      <div class="card teal">
+        <small class="tag">场景 2 · 切换走 / 跑 / 蹲 / 架势</small>
+        <h4>5 档步态决定目标最高速度</h4>
+        <p><code>DesiredGait</code> 按当前操作选出目标速度并平滑过渡到 <code>MaxWalkSpeed</code>（例如从奔跑切到疾跑不会瞬间瞬移加速）。唯一例外是按住右键防御架势时，代码直接将 <code>MaxWalkSpeed</code> 固定为 <strong>300.0 cm/s</strong>，保证格挡横移节奏稳定。</p>
+      </div>
+      <div class="card gold">
+        <small class="tag">场景 3 · 完全松开方向键</small>
+        <h4>独立松手制动接管减速</h4>
+        <p>松手瞬间不再按转向角查曲线，而是切入 UE 的独立制动参数（<code>BrakingFriction = 18.0</code> / <code>BrakingDecelerationWalking = 4200</code>）。这样既能保证直行转弯时保持顺滑（<code>8.5</code>），又能保证松手急停干脆利落（仅滑行 <strong>6.6 cm</strong>）。</p>
+      </div>
     </div>
 
     <div class="ue-grid">
@@ -506,8 +756,8 @@
     </div>
 
     <details class="source" id="src-movement">
-      <summary>PBZCharacterMovementComponent.cpp (L218–295 &amp; L680–746) · 转向曲线与三射线防坠落</summary>
-      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Character/PBZCharacterMovementComponent.cpp · L218–241, L680–746</div>
+      <summary>PBZCharacterMovementComponent.cpp (L218–306 &amp; L680–746) · 转向曲线采样写回与三射线防坠落</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Character/PBZCharacterMovementComponent.cpp · L218–232, L288–305, L680–746</div>
       <pre><code class="language-cpp">// 1. 在输入当帧读取 PendingMovementInputVector 计算速度与输入的转向夹角 [0..180 deg]
 const FVector Vel2D(Velocity.X, Velocity.Y, 0.0f);
 const FVector PendingInput2D = CharacterOwner ? CharacterOwner-&gt;GetPendingMovementInputVector().GetSafeNormal2D() : FVector::ZeroVector;
@@ -519,7 +769,24 @@ if (Vel2D.SizeSquared() &gt; 400.0f &amp;&amp; !DesiredDir2D.IsNearlyZero())
 	CurrentTurnAngleDeg = FMath::RadiansToDegrees(FMath::Acos(CosAngle));
 }
 
-// 2. 扇形 3 射线边缘防坠落检测与速度切向钳制
+// 2. 按 CurrentTurnAngleDeg 采样 3 条曲线并写回 UE CMC 原生属性（紧接着同帧进入 Super::TickComponent）
+const FRichCurve* FrictionCurve = GroundFrictionAngleRateCurve.GetRichCurveConst();
+EffectiveGroundFriction = (FrictionCurve &amp;&amp; FrictionCurve-&gt;HasAnyData())
+	? FrictionCurve-&gt;Eval(CurrentTurnAngleDeg, DesignerBaseGroundFriction) : DesignerBaseGroundFriction;
+
+const FRichCurve* AccelCurve = MaxAccelerationAngleRateCurve.GetRichCurveConst();
+EffectiveMaxAcceleration = (AccelCurve &amp;&amp; AccelCurve-&gt;HasAnyData())
+	? AccelCurve-&gt;Eval(CurrentTurnAngleDeg, DesignerBaseMaxAcceleration) : DesignerBaseMaxAcceleration;
+
+const FRichCurve* RotCurve = RotationRateAngleRateCurve.GetRichCurveConst();
+EffectiveYawRotationRate = (RotCurve &amp;&amp; RotCurve-&gt;HasAnyData())
+	? RotCurve-&gt;Eval(CurrentTurnAngleDeg, DesignerBaseYawRotationRate) : DesignerBaseYawRotationRate;
+
+GroundFriction = EffectiveGroundFriction;
+MaxAcceleration = EffectiveMaxAcceleration;
+RotationRate.Yaw = EffectiveYawRotationRate;
+
+// 3. 扇形 3 射线边缘防坠落检测与速度切向钳制
 const float FanAngles[3] = { 0.0f, -LedgeProtection.LedgeFanHalfAngleDeg, LedgeProtection.LedgeFanHalfAngleDeg };
 for (float AngleDeg : FanAngles)
 {
@@ -555,30 +822,88 @@ if (OutwardDot &gt; 0.0f)
 
     <div class="board">
       <div class="figurehead">
-        <span>管线图 · FPBZAnimInstanceProxy 原生四阶段动画管线</span>
-        <small>RootMotionFromMontagesOnly · 零手连蓝图依赖</small>
+        <span>架构图 · Motion Matching 路由与原生 C++ 四阶段动画求值管线</span>
+        <small>UPBZAnimInstance + FPBZAnimInstanceProxy（RootMotionFromMontagesOnly）</small>
       </div>
-      <div class="flowgrid cols-4">
-        <div>
-          <small>STAGE 1 · MOTION MATCHING</small>
-          <b><code>PBZMotionMatchingPlayer</code></b>
-          <span>PoseSearch + 6 层 BlendStack + 3 阶段跳跃覆盖；普通移动状态下强制将根骨骼（<code>Bone 0</code>）归位到参考姿态（<code>RefPose</code>）。</span>
-        </div>
-        <div>
-          <small>STAGE 2 · POSE HISTORY</small>
-          <b><code>PoseSearchHistoryCollector</code></b>
-          <span>每 <code>0.04s</code> 采样 4 帧历史姿态，追踪 <code>pelvis/foot/calf/hand/spine_03</code> 8 根关键骨。</span>
-        </div>
-        <div>
-          <small>STAGE 3 · UPPER BODY</small>
-          <b><code>PBZUpperBodyLayeredSlot</code></b>
-          <span>按 <code>spine_01+</code> 掩码分层叠加 <code>UpperBody</code> 槽（行进间拔刀）；无蒙太奇时零拷贝直通。</span>
-        </div>
-        <div>
-          <small>STAGE 4 · FULL BODY SLOT</small>
-          <b><code>DefaultSlot</code> → Output</b>
-          <span>全身动作覆盖槽（4 向闪避及 M2–M4 连招/拼刀/处决），100% 保留动画原始 Root Motion。</span>
-        </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 302" role="img" aria-label="Motion Matching 与原生 C++ 四阶段动画架构图">
+          <defs>
+            <marker id="arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+          <!-- Top: Update phase -->
+          <rect x="16" y="14" width="968" height="106" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="32" y="34" font-size="11.5" font-weight="700" fill="#2049b8">GameThread · NativeUpdateAnimation（轨迹生成与 Chooser 数据库路由）</text>
+
+          <rect x="32" y="46" width="210" height="58" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="137" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">UPBZCharacterMovement</text>
+          <text x="137" y="85" text-anchor="middle" font-size="11" fill="#4f607a">速度 · 朝向 · 转向方向标记</text>
+          <text x="137" y="99" text-anchor="middle" font-size="10.5" fill="#4f607a" class="mono">CommittedPivotTurnSign</text>
+
+          <rect x="278" y="46" width="234" height="58" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="395" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">TransformTrajectory</text>
+          <text x="395" y="85" text-anchor="middle" font-size="11" fill="#4f607a">10 帧历史 + 8 帧预测轨迹</text>
+          <text x="395" y="99" text-anchor="middle" font-size="10.5" fill="#4f607a">静止锁镜头偏航 · 移动同步未来朝向</text>
+
+          <rect x="548" y="46" width="212" height="58" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="654" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">CHT_Hun_Locomotion</text>
+          <text x="654" y="85" text-anchor="middle" font-size="11" fill="#4f607a">6 列条件（姿态 / 空中 / 下蹲等）</text>
+          <text x="654" y="99" text-anchor="middle" font-size="10.5" fill="#4f607a">Chooser 条件路由表</text>
+
+          <rect x="796" y="46" width="170" height="58" rx="7" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="881" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b" class="mono">18 × PSD_* 库</text>
+          <text x="881" y="85" text-anchor="middle" font-size="11" fill="#5e401c">639 动画 · 40,541 帧</text>
+          <text x="881" y="99" text-anchor="middle" font-size="10.5" fill="#5e401c">按状态精确选中 1 个</text>
+
+          <line x1="242" y1="75" x2="276" y2="75" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-a)"/>
+          <line x1="512" y1="75" x2="546" y2="75" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-a)"/>
+          <line x1="760" y1="75" x2="794" y2="75" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-a)"/>
+
+          <!-- Feeds down into Stage 1 -->
+          <path d="M395,104 L395,134 L134,134 L134,180" fill="none" stroke="#056b5c" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-a2)"/>
+          <path d="M881,104 L881,134 L134,134" fill="none" stroke="#056b5c" stroke-width="1.6" stroke-dasharray="4 3"/>
+
+          <!-- Bottom: Native 4-Stage Eval Graph -->
+          <rect x="16" y="150" width="968" height="136" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="968" y="170" text-anchor="end" font-size="11.5" font-weight="700" fill="#056b5c">FPBZAnimInstanceProxy · 原生 C++ 四阶段求值管线（无需蓝图连线）</text>
+
+          <rect x="32" y="182" width="204" height="88" rx="8" fill="#fff" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="134" y="201" text-anchor="middle" font-size="10.5" font-weight="700" fill="#056b5c">STAGE 1 · 动作匹配</text>
+          <text x="134" y="219" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">PBZMotionMatchingPlayer</text>
+          <text x="134" y="238" text-anchor="middle" font-size="10.5" fill="#4f607a">6 层 BlendStack 交叉混合</text>
+          <text x="134" y="254" text-anchor="middle" font-size="10.5" fill="#4f607a">3 阶段跳跃覆盖 · RefPose 归位</text>
+
+          <rect x="262" y="182" width="186" height="88" rx="8" fill="#fff" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="355" y="201" text-anchor="middle" font-size="10.5" font-weight="700" fill="#056b5c">STAGE 2 · 姿态历史</text>
+          <text x="355" y="219" text-anchor="middle" font-size="10.5" font-weight="700" fill="#142747" class="mono">PoseSearchHistoryCollector</text>
+          <text x="355" y="238" text-anchor="middle" font-size="10.5" fill="#4f607a">每 0.04s 记录 4 帧历史</text>
+          <text x="355" y="254" text-anchor="middle" font-size="10.5" fill="#4f607a">追踪 8 根核心骨骼速度</text>
+
+          <rect x="474" y="182" width="190" height="88" rx="8" fill="#fff" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="569" y="201" text-anchor="middle" font-size="10.5" font-weight="700" fill="#056b5c">STAGE 3 · 上半身分层</text>
+          <text x="569" y="219" text-anchor="middle" font-size="10.5" font-weight="700" fill="#142747" class="mono">PBZUpperBodyLayeredSlot</text>
+          <text x="569" y="238" text-anchor="middle" font-size="10.5" fill="#4f607a">spine_01+ 掩码叠加拔刀</text>
+          <text x="569" y="254" text-anchor="middle" font-size="10.5" fill="#4f607a">无 Montage 时零拷贝直通</text>
+
+          <rect x="690" y="182" width="166" height="88" rx="8" fill="#fff" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="773" y="201" text-anchor="middle" font-size="10.5" font-weight="700" fill="#056b5c">STAGE 4 · 全身覆盖</text>
+          <text x="773" y="219" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">DefaultSlot</text>
+          <text x="773" y="238" text-anchor="middle" font-size="10.5" fill="#4f607a">闪避 / 连招 / 拼刀 / 处决</text>
+          <text x="773" y="254" text-anchor="middle" font-size="10.5" fill="#4f607a">提取完整 Root Motion</text>
+
+          <rect x="882" y="198" width="84" height="56" rx="8" fill="#2049b8" stroke="#163a97"/>
+          <text x="924" y="223" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">Output</text>
+          <text x="924" y="240" text-anchor="middle" font-size="11" fill="#dbe8ff">最终姿态</text>
+
+          <line x1="236" y1="226" x2="260" y2="226" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-a2)"/>
+          <line x1="448" y1="226" x2="472" y2="226" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-a2)"/>
+          <line x1="664" y1="226" x2="688" y2="226" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-a2)"/>
+          <line x1="856" y1="226" x2="880" y2="226" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-a2)"/>
+        </svg>
       </div>
     </div>
 
@@ -823,30 +1148,81 @@ if (bHasMovementInput &amp;&amp; PBZMove &amp;&amp; (ActiveRotMode == EPBZRotati
 
     <div class="board">
       <div class="figurehead">
-        <span>图解 · 硬件按键 → 自定义触发器 → 分级输入路由与 128 帧历史缓存</span>
+        <span>架构图 · EnhancedInput 上下文栈与分级预输入缓冲分支路由</span>
         <small>UPBZInputModeLocalPlayerSubsystem + UPBZInputBufferComponent</small>
       </div>
-      <div class="flowgrid cols-4">
-        <div>
-          <small>LAYER 1 · TRIGGERS</small>
-          <b>按住时长区分短按与长按</b>
-          <span><code>HoldAndReleaseEarly</code>：<code>Left Shift &lt; 0.24s</code> 松手触发闪避，长按自动转疾跑；<code>Key 1 &lt; 0.40s</code> 切刀，<code>≥ 0.40s</code> 收拔刀；<code>Cooldown(0.50s)</code> 防止下蹲键误触连按。</span>
-        </div>
-        <div>
-          <small>GROUP 1 · ACTIONS</small>
-          <b>常规起手动作</b>
-          <span>当处于 <code>None / Recovery</code> 阶段时直接响应当前武器 <code>DA_InputBinding_*</code> 的起手路由。</span>
-        </div>
-        <div>
-          <small>GROUP 3 · INTERRUPT</small>
-          <b>高优先级打断</b>
-          <span>任意阶段只要 <code>ActionPriority &gt; ActiveActionPriority</code>（如处决 12、闪避 10、弹反 9），立即抢占低优招式。</span>
-        </div>
-        <div>
-          <small>GROUP 2 · COMBOS &amp; POOL</small>
-          <b>连段派生与缓冲池</b>
-          <span><code>Combo</code> 阶段派生后续；未命中则写入缓冲池：<strong>闪避存活 0.35s</strong>（可在 Combo 开启前 <code>0.08s</code> 提前抢占），普通按键存活 <strong>0.07s</strong>。</span>
-        </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 318" role="img" aria-label="EnhancedInput 栈与分级预输入缓冲分支路由架构图">
+          <defs>
+            <marker id="arr-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-ir" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-it" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+          <!-- Left column: Input & Triggers -->
+          <rect x="20" y="26" width="234" height="58" rx="8" fill="#f4f7fb" stroke="#9db0ca"/>
+          <text x="137" y="51" text-anchor="middle" font-size="13" font-weight="700" fill="#142747">物理按键 / 手柄摇杆</text>
+          <text x="137" y="70" text-anchor="middle" font-size="11" fill="#4f607a">21 个 IA_PBZ_* 逻辑输入动作</text>
+
+          <rect x="20" y="114" width="234" height="72" rx="8" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.6"/>
+          <text x="137" y="136" text-anchor="middle" font-size="12" font-weight="700" fill="#2049b8">Tag 优先级 IMC 栈</text>
+          <text x="137" y="154" text-anchor="middle" font-size="10.5" fill="#142747" class="mono">InputModeLocalPlayerSubsystem</text>
+          <text x="137" y="172" text-anchor="middle" font-size="11" fill="#4f607a">Default / BlockMove · 复活不丢失</text>
+
+          <rect x="20" y="216" width="234" height="78" rx="8" fill="#fff" stroke="#6f8fb9" stroke-width="1.6"/>
+          <text x="137" y="238" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">自定义触发器</text>
+          <text x="137" y="256" text-anchor="middle" font-size="10.5" fill="#2049b8" class="mono">HoldAndReleaseEarly</text>
+          <text x="137" y="272" text-anchor="middle" font-size="10.5" fill="#4f607a">Shift &lt;0.24s 闪避 / 长按疾跑</text>
+          <text x="137" y="286" text-anchor="middle" font-size="10.5" fill="#4f607a">Key 1 &lt;0.40s 切刀 · Cooldown 0.5s</text>
+
+          <line x1="137" y1="84" x2="137" y2="112" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-i)"/>
+          <line x1="137" y1="186" x2="137" y2="214" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-i)"/>
+
+          <!-- Center router -->
+          <rect x="304" y="102" width="234" height="114" rx="10" fill="#fff2d9" stroke="#8d490b" stroke-width="1.8"/>
+          <text x="421" y="128" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">分级仲裁器</text>
+          <text x="421" y="149" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">UPBZInputBufferComponent</text>
+          <line x1="324" y1="162" x2="518" y2="162" stroke="#e2c286"/>
+          <text x="421" y="182" text-anchor="middle" font-size="11" fill="#5e401c">读取当前武器 DA_InputBinding_*</text>
+          <text x="421" y="200" text-anchor="middle" font-size="11" fill="#5e401c">判断动作阶段与 ActionPriority</text>
+
+          <path d="M254,255 L279,255 L279,159 L302,159" fill="none" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-i)"/>
+
+          <!-- 4 Parallel Branches -->
+          <rect x="618" y="18" width="362" height="60" rx="8" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+          <text x="634" y="40" font-size="12.5" font-weight="700" fill="#b82925">分支 A · 高优先级打断</text>
+          <text x="962" y="40" text-anchor="end" font-size="11" font-weight="600" fill="#b82925" class="mono">InterruptLowerBucket</text>
+          <text x="634" y="61" font-size="11" fill="#4f607a">Priority &gt; ActivePriority（处决 12 &gt; 闪避 10 &gt; 弹反 9）立即抢占</text>
+
+          <rect x="618" y="92" width="362" height="60" rx="8" fill="#edf8f5" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="634" y="114" font-size="12.5" font-weight="700" fill="#056b5c">分支 B · 常规起手动作</text>
+          <text x="962" y="114" text-anchor="end" font-size="11" font-weight="600" fill="#056b5c" class="mono">ActionsBucket</text>
+          <text x="634" y="135" font-size="11" fill="#4f607a">当前处于 None / Recovery 阶段时直接响应起手招式</text>
+
+          <rect x="618" y="166" width="362" height="60" rx="8" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.6"/>
+          <text x="634" y="188" font-size="12.5" font-weight="700" fill="#2049b8">分支 C · 连段派生</text>
+          <text x="962" y="188" text-anchor="end" font-size="11" font-weight="600" fill="#2049b8" class="mono">CombosBucket</text>
+          <text x="634" y="209" font-size="11" fill="#4f607a">当前处于 Combo 派生窗口时，衔接下一段连招或易武变招</text>
+
+          <rect x="618" y="240" width="362" height="60" rx="8" fill="#f4f7fb" stroke="#6f8fb9" stroke-width="1.6"/>
+          <text x="634" y="262" font-size="12.5" font-weight="700" fill="#142747">分支 D · 缓冲池与历史记录</text>
+          <text x="962" y="262" text-anchor="end" font-size="11" font-weight="600" fill="#4f607a" class="mono">Buffer Pool + 128f Ring</text>
+          <text x="634" y="283" font-size="11" fill="#4f607a">暂不可执行时暂存：闪避 0.35s（早开 0.08s） / 普通 0.07s</text>
+
+          <!-- Branching connectors -->
+          <path d="M538,159 L578,159 L578,48 L616,48" fill="none" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-ir)"/>
+          <path d="M578,122 L616,122" fill="none" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-it)"/>
+          <path d="M578,159 L578,196 L616,196" fill="none" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-i)"/>
+          <path d="M578,196 L578,270 L616,270" fill="none" stroke="#6f8fb9" stroke-width="1.8" marker-end="url(#arr-i)"/>
+        </svg>
+      </div>
+      <div class="figcap">
+        输入并不是串行经过四张表，而是在 <code>UPBZInputBufferComponent</code> 内按优先级和动作阶段并行分流到上述四个分支之一。
       </div>
     </div>
 
@@ -966,25 +1342,92 @@ if (bHasMovementInput &amp;&amp; PBZMove &amp;&amp; (ActiveRotMode == EPBZRotati
 
     <div class="board">
       <div class="figurehead">
-        <span>求解流水线 · UPBZCameraComponent::TickComponent (TG_PostPhysics)</span>
-        <small>PBZCameraSolvers.h/.cpp</small>
+        <span>架构图 · 双模式索敌、Tag 优先级相机栈与 6 步求解流水线</span>
+        <small>UPBZTargetingComponent + UPBZCameraComponent (TG_PostPhysics · PBZCameraSolvers.h/.cpp)</small>
       </div>
-      <div class="flowgrid cols-3">
-        <div>
-          <small>01–02 · SUBSTEP &amp; OVAL</small>
-          <b>60Hz 固定步长平滑与椭圆死区（LazyYaw）</b>
-          <span>按 <code>0.016667s</code> 固定步长平滑插值相机枢轴，并在 <code>130×90 cm</code> 椭圆死区内柔和缓冲近身侧闪位移，避免镜头突然急转。</span>
-        </div>
-        <div>
-          <small>03–04 · GROUP &amp; OCCLUSION</small>
-          <b>群战多目标构图与近距 40° 侧偏</b>
-          <span>对锁定目标（×2.2）与正在进攻的敌人（<code>AI.Threat.Attacking</code>，×1.85）加权计算构图中心，单帧镜头距离最大变化仅 <strong>1.12 cm</strong>；近距 &lt;340 cm 时自动侧偏 40° 防止主角背影遮挡敌人（含 14° 切换迟滞）。</span>
-        </div>
-        <div>
-          <small>05–06 · SPRING &amp; SWEEP</small>
-          <b>无回弹阻尼弹簧与防穿墙检测</b>
-          <span><code>BrakingSpringDampStep</code> 保证镜头缩放无过冲急停；防穿墙扫掠显式忽略全场 <code>APawn</code>，缩进速度 22.0 / 恢复速度 6.5。</span>
-        </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="双模式索敌与 Tag 优先级相机栈架构图">
+          <defs>
+            <marker id="arr-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-ct" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+          <!-- Left: Targeting -->
+          <rect x="20" y="24" width="268" height="278" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="154" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#2049b8" class="mono">UPBZTargetingComponent</text>
+          <rect x="36" y="64" width="236" height="92" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="154" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">5 曲线加权软锁</text>
+          <text x="154" y="106" text-anchor="middle" font-size="11" fill="#4f607a">1150 cm 内扫描 ECC_Visibility</text>
+          <text x="154" y="124" text-anchor="middle" font-size="10.5" fill="#4f607a" class="mono">Dist × CamYaw × CamPitch</text>
+          <text x="154" y="140" text-anchor="middle" font-size="10.5" fill="#4f607a" class="mono">× Avatar × Input (0°: 1.40)</text>
+
+          <rect x="36" y="170" width="236" height="84" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="154" y="192" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">三重视野校验硬锁 / 切锁</text>
+          <text x="154" y="212" text-anchor="middle" font-size="11" fill="#4f607a">① 三维视锥角度检测</text>
+          <text x="154" y="229" text-anchor="middle" font-size="11" fill="#4f607a">② 2D 屏幕边界投影（内缩 3%）</text>
+          <text x="154" y="246" text-anchor="middle" font-size="11" fill="#4f607a">③ ECC_WorldStatic 遮挡射线</text>
+
+          <rect x="36" y="266" width="236" height="24" rx="5" fill="#eaf1ff" stroke="#9ab8ee"/>
+          <text x="154" y="282" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8" class="mono">→ Soft / HardLockedTarget</text>
+
+          <!-- Center: Tag Priority Camera Stack -->
+          <rect x="322" y="24" width="268" height="278" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="456" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8d490b">Tag 优先级相机栈（栈顶生效）</text>
+
+          <rect x="338" y="64" width="236" height="36" rx="6" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+          <text x="352" y="86" font-size="11.5" font-weight="700" fill="#b82925" class="mono">P30 HoldDeflect</text>
+          <text x="562" y="86" text-anchor="end" font-size="11" fill="#b82925">60° · 300cm</text>
+
+          <rect x="338" y="109" width="236" height="36" rx="6" fill="#fff2d9" stroke="#8d490b" stroke-width="1.4"/>
+          <text x="352" y="131" font-size="11.5" font-weight="700" fill="#8d490b" class="mono">P15 Group</text>
+          <text x="562" y="131" text-anchor="end" font-size="11" fill="#5e401c">77° · 420cm</text>
+
+          <rect x="338" y="154" width="236" height="36" rx="6" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.4"/>
+          <text x="352" y="176" font-size="11.5" font-weight="700" fill="#2049b8" class="mono">P10 Focus</text>
+          <text x="562" y="176" text-anchor="end" font-size="11" fill="#142747">75° · 375cm</text>
+
+          <rect x="338" y="199" width="236" height="36" rx="6" fill="#edf8f5" stroke="#056b5c" stroke-width="1.2"/>
+          <text x="352" y="221" font-size="11.5" font-weight="700" fill="#056b5c" class="mono">P5  Crouch</text>
+          <text x="562" y="221" text-anchor="end" font-size="11" fill="#4f607a">75° · 260cm</text>
+
+          <rect x="338" y="244" width="236" height="36" rx="6" fill="#fff" stroke="#9db0ca"/>
+          <text x="352" y="266" font-size="11.5" font-weight="700" fill="#4f607a" class="mono">P0  Explore</text>
+          <text x="562" y="266" text-anchor="end" font-size="11" fill="#4f607a">76° · 385cm</text>
+
+          <text x="456" y="294" text-anchor="middle" font-size="10.5" fill="#8d490b">高优先级压入后自动平滑混合参数</text>
+
+          <!-- Right: 6-step solver pipeline -->
+          <rect x="624" y="24" width="356" height="278" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="802" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#056b5c" class="mono">UPBZCameraComponent · 6 步求解</text>
+
+          <rect x="642" y="62" width="320" height="28" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="802" y="80" text-anchor="middle" font-size="11.5" fill="#142747">① 60Hz（0.0167s）固定步长平滑相机枢轴</text>
+
+          <rect x="642" y="96" width="320" height="28" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="802" y="114" text-anchor="middle" font-size="11.5" fill="#142747">② 130×90 cm 椭圆死区（LazyYaw）缓冲侧闪</text>
+
+          <rect x="642" y="130" width="320" height="28" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="802" y="148" text-anchor="middle" font-size="11.5" fill="#142747">③ 群战构图加权（锁定×2.2 · 进攻×1.85）</text>
+
+          <rect x="642" y="164" width="320" height="28" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="802" y="182" text-anchor="middle" font-size="11.5" fill="#142747">④ 近距 &lt;340 cm 自动侧偏 40°（14° 迟滞）</text>
+
+          <rect x="642" y="198" width="320" height="28" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="802" y="216" text-anchor="middle" font-size="11.5" fill="#142747">⑤ 无回弹阻尼弹簧 BrakingSpringDampStep</text>
+
+          <rect x="642" y="232" width="320" height="28" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="802" y="250" text-anchor="middle" font-size="11.5" fill="#142747">⑥ 忽略 APawn 防穿墙扫掠（进 22 / 回 6.5）</text>
+
+          <rect x="642" y="268" width="320" height="24" rx="5" fill="#056b5c"/>
+          <text x="802" y="284" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">→ 输出最终相机 Transform 与 FOV</text>
+
+          <!-- Connectors between columns -->
+          <line x1="288" y1="163" x2="320" y2="163" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-c)"/>
+          <line x1="590" y1="163" x2="622" y2="163" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-ct)"/>
+        </svg>
       </div>
     </div>
 

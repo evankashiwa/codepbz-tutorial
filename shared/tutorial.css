@@ -280,6 +280,21 @@ figcaption, .aside { font-size: 14px; color: var(--dim); line-height: 1.65; marg
 }
 .figurehead small { font-weight: 400; color: var(--dim); font-size: 13.5px; }
 .figcap { padding: 12px 22px 16px; font-size: 14px; color: var(--dim); border-top: 1px solid var(--line); background: #fff; }
+.arch-svg {
+  padding: 18px 20px;
+  background: #fcfdff;
+  overflow-x: auto;
+}
+.arch-svg svg {
+  width: 100%;
+  min-width: 760px;
+  max-width: 1040px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+.arch-svg svg .mono { font-family: var(--mono); }
 
 .flowgrid {
   display: grid;
