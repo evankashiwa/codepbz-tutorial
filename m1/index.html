@@ -96,7 +96,7 @@
     <div class="num"><span>OVERVIEW</span> 单帧执行流水线与靶场拓扑</div>
     <h2>一帧之内：输入如何经过 3C 管线变成屏幕姿态</h2>
     <p>
-      UE 默认的 Actor/Component Tick 顺序并不保证 <code>CharacterMovementComponent</code> 先于 <code>AnimInstance</code> 更新。<code>CodePBZ</code> 在角色构造函数中显式调用 <code>CharMesh-&gt;AddTickPrerequisiteComponent(MoveComp)</code>，把一帧的因果链严格锁死为“先算物理与朝向，再算轨迹与动作匹配，最后在物理后更新相机”。
+      UE 默认的 Actor/Component Tick 顺序并不保证 <code>CharacterMovementComponent</code> 先于 <code>AnimInstance</code> 更新。<code>CodePBZ</code> 在角色构造函数中显式调用 <code>CharMesh-&gt;AddTickPrerequisiteComponent(MoveComp)</code>，把一帧的因果链严格固定为“先算物理与朝向，再算轨迹与动作匹配，最后在物理后更新相机”。
     </p>
 
     <div class="board">
@@ -123,7 +123,7 @@
         <div>
           <small>04 · ANIM EVAL</small>
           <b><a href="#animation">原生 C++ 四阶段动画管线</a></b>
-          <span>6 层 BlendStack 混合与 RefPose 锁根 → 4 帧姿态历史 → <code>UpperBody</code> 上半身分层 → <code>DefaultSlot</code> 全身动作覆盖。</span>
+          <span>6 层 BlendStack 混合并将根骨骼归位至参考姿态（RefPose） → 4 帧姿态历史 → <code>UpperBody</code> 上半身分层 → <code>DefaultSlot</code> 全身动作覆盖。</span>
         </div>
         <div>
           <small>05 · POST PHYSICS</small>
@@ -173,9 +173,9 @@
   <!-- ==================== 01 插件总览 ==================== -->
   <section id="plugins">
     <div class="num"><span>01</span> 项目插件全解析：核心作用 · 常规用法 · 项目实战接入</div>
-    <h2>UE 5.8 官方插件、资产导入器与 M1–M5 能力地图</h2>
+    <h2>UE 5.8 官方插件与 M1–M5 能力地图</h2>
     <p>
-      通过逆向分析原作 <code>ProjectPBZ</code> 客户端模块依赖，<code>CodePBZ.uproject</code> 共启用了 <strong>36 项内置/项目级插件</strong>。这里不罗列干瘪名单，而是把插件分为“M1 正在运行的核心插件”、“导入/自动化/调试插件”与“为 M2–M5 预置的战斗扩展插件”三类，讲清楚每个插件<strong>是干什么的、UE 里常规怎么用、CodePBZ 具体怎么用到了</strong>。
+      <code>CodePBZ.uproject</code> 共启用了 <strong>45 项 UE 5.8 官方内置插件</strong>。这里不罗列干瘪名单，而是把插件分为“M1 正在运行的核心插件”、“命令行自动化与帧级调试插件”与“为 M2–M5 预置的战斗扩展插件”三类，讲清楚每个插件<strong>是干什么的、UE 里常规怎么用、CodePBZ 具体怎么用到了</strong>。
     </p>
 
     <div class="ue-grid">
@@ -183,7 +183,7 @@
         <button type="button" class="photo">
           <img src="media/ue_plugins_manager.png" alt="UE 5.8 Plugins 窗口展示已启用的 Animation Locomotion Library、Animation Warping 等动画插件">
         </button>
-        <figcaption><strong>UE 编辑器 · Edit → Plugins：</strong>在 <code>CodePBZ.uproject</code> 中直接勾选启用所需的动画、输入、GAS 与导入插件。</figcaption>
+        <figcaption><strong>UE 编辑器 · Edit → Plugins：</strong>在 <code>CodePBZ.uproject</code> 中直接勾选启用所需的动画、输入与 GAS 等官方插件。</figcaption>
       </figure>
       <figure class="ue">
         <button type="button" class="photo">
@@ -247,19 +247,13 @@
       </table>
     </div>
 
-    <h3>1.2 资产导入、命令行自动化与帧级调试插件</h3>
-    <div class="card-grid">
-      <div class="card">
-        <small class="tag">PROJECT PLUGIN · 资产导入</small>
-        <h4><code>UEFormat</code>（项目级插件）</h4>
-        <p><strong>干什么：</strong>读取从原作《影之刃零》提取出的 <code>.uemodel</code> / <code>.ueanim</code> 专有格式模型与动画文件。</p>
-        <p style="margin-top:8px;"><strong>项目用法：</strong>放置于 <code>UnrealProject/Plugins/UEFormat/</code>（TargetAllowList 仅限 Editor），配合 <code>Scripts/</code> 批量导入主角 <code>Hun_Skin</code>、武器网格与 994 条现役动画序列。</p>
-      </div>
+    <h3>1.2 命令行自动化与帧级调试插件</h3>
+    <div class="card-grid cols-2">
       <div class="card teal">
         <small class="tag">BUILT-IN · 命令行自动化</small>
         <h4><code>PythonScriptPlugin</code> + <code>EditorScriptingUtilities</code></h4>
         <p><strong>干什么：</strong>允许在 UE 编辑器或命令行无头模式下用 Python 脚本创建/修改/保存资产与关卡。</p>
-        <p style="margin-top:8px;"><strong>项目用法：</strong>驱动 <code>ue_configure_pbz_root_motion.py</code>（985 条动画锁根）与 <code>ue_build_m1_3c_assets.py</code>（PoseSearch / Chooser / 相机 / 输入 / <code>CombatRoom</code> 一键重建）。</p>
+        <p style="margin-top:8px;"><strong>项目用法：</strong>驱动 <code>ue_configure_pbz_root_motion.py</code>（批量配置 985 条动画的 Root Motion 与 ForceRootLock）与 <code>ue_build_m1_3c_assets.py</code>（PoseSearch / Chooser / 相机 / 输入 / <code>CombatRoom</code> 一键重建）。</p>
       </div>
       <div class="card gold">
         <small class="tag">BUILT-IN · 帧级回放</small>
@@ -271,7 +265,7 @@
 
     <h3>1.3 为 M2–M5 战斗与 AI 预先启用的官方插件（路线图）</h3>
     <details>
-      <summary>展开查看其余 22 项已启用插件的职责与后续里程碑归属（M2–M5）</summary>
+      <summary>展开查看为 M2–M5 预置的官方插件职责与里程碑归属</summary>
       <div class="data-table" style="margin-top:12px;">
         <table>
           <thead><tr><th>领域</th><th>已启用插件</th><th>用途与目标里程碑</th></tr></thead>
@@ -289,7 +283,7 @@
   <!-- ==================== 02 工程地基与 ADR-03 ==================== -->
   <section id="foundation">
     <div class="num"><span>02</span> 工程架构、敌我共用基类与 ADR-03 根运动防偏移方案</div>
-    <h2>一套敌我共用基类 + 兼顾 Root Motion 与原地锁定的根骨骼策略</h2>
+    <h2>一套敌我共用基类 + 兼顾 Root Motion 与固定根骨骼位置的动画配置方案</h2>
     <p>
       动作游戏最怕后期加敌人受击、拼刀或处决时发现“主角和怪不是同一个组件体系”。<code>CodePBZ</code> 从 M0 就确定了<strong>主角与敌人共用的角色基类</strong>（<code>APBZCharacterBase</code>）与 <strong>98 项强类型原生 GameplayTags</strong>，并用 <strong>ADR-03（架构决策记录 03）根运动与防模型偏移策略</strong>彻底解决 Root Motion 与 Motion Matching 冲突。
     </p>
@@ -335,7 +329,7 @@
 
     <h3 id="adr03">为什么同时勾选 <code>EnableRootMotion</code> 和 <code>ForceRootLock (RefPose)</code>？</h3>
     <p>
-      这是 M0 最核心的工程决策（<strong>ADR-03</strong>）。从原客户端提取的 <strong>985 条现役动画</strong>中，有 <strong>966 条</strong>本身带有根骨骼位移/旋转（经 30Hz 扫描：最大位移 ≥ 1.5 cm 或旋转 ≥ 3.0°）。如果只开 <code>EnableRootMotion</code> 而不开 <code>ForceRootLock</code>，在 UE 5.8 的 <code>RootMotionFromMontagesOnly</code> 模式下会立刻引发两大灾难：常规移动时网格体相对胶囊体往前“飘”并在松手时弹回；PoseSearch 采样器更会把根位移算两遍（<strong>2× 双倍误差</strong>）！
+      这是 M0 最核心的工程决策（<strong>ADR-03</strong>）。项目的 <strong>985 条角色动画序列</strong>中，有 <strong>966 条</strong>本身带有根骨骼位移/旋转（经 30Hz 扫描：最大位移 ≥ 1.5 cm 或旋转 ≥ 3.0°）。如果只开 <code>EnableRootMotion</code> 而不开 <code>ForceRootLock</code>，在 UE 5.8 的 <code>RootMotionFromMontagesOnly</code> 模式下会立刻引发两大灾难：常规移动时网格体相对胶囊体往前“飘”并在松手时弹回；PoseSearch 采样器更会把根位移算两遍（<strong>2× 双倍误差</strong>）！
     </p>
 
     <div class="board">
@@ -352,19 +346,19 @@
         <div>
           <small>管线 B · ANIMGRAPH 常规移动</small>
           <b>自由跑 / 锁定横移 / 下蹲</b>
-          <span>在 <code>RootMotionFromMontagesOnly</code> 下，BlendStack 传 <code>bExtractRootMotion = false</code>，<code>bForceRootLock = true</code> 把 <code>Bone 0</code> 死锁在原点（实测模型相对胶囊体 <strong>0.00 cm 偏移</strong>）。</span>
+          <span>在 <code>RootMotionFromMontagesOnly</code> 下，BlendStack 传 <code>bExtractRootMotion = false</code>，<code>bForceRootLock = true</code> 将根骨骼（<code>Bone 0</code>）固定在原点（实测模型相对胶囊体 <strong>0.00 cm 偏移</strong>）。</span>
         </div>
         <div>
           <small>管线 C · POSESEARCH 索引器</small>
           <b>KD-Tree 特征构建</b>
-          <span>采样器用 <code>ExtractRootTransform()</code> 单独提取 1× 根轨迹，同时用 <code>bForceRootLock</code> 将局部骨骼锁定在原点，彻底消除 2× 根位移错位。</span>
+          <span>采样器用 <code>ExtractRootTransform()</code> 单独提取 1× 根轨迹，同时用 <code>bForceRootLock</code> 将局部根骨骼固定在原点，彻底消除 2× 根位移错位。</span>
         </div>
       </div>
     </div>
 
     <div class="callout">
       <b>概念辨析：“模型偏移（Root Drift）” ≠ “脚底滑步（Foot Sliding）”：</b>
-      本文 ADR-03 中提到的 <code>0.00 cm</code> 偏移，指的是<strong>角色网格体（SkeletalMesh）相对碰撞胶囊体（CapsuleComponent）的位置脱节</strong>——如果不锁定根骨骼，动画自带的根位移会在普通跑动中把角色模型往前拖出胶囊体、停步时再拉回原位。而玩家通常说的<strong>“脚底滑步”</strong>（脚步节奏与地面位移速度对不上、像踩冰面），在 M1 中由另外两套机制共同解决：主角依靠 <strong>Motion Matching + 转向摩擦/加速度曲线</strong>实时匹配步幅与急停；NPC 枪兵则通过测量动画真实根速度并动态缩放 <code>PlayRate</code> 实现 1:1 步幅同步。
+      本文 ADR-03 中提到的 <code>0.00 cm</code> 偏移，指的是<strong>角色网格体（SkeletalMesh）相对碰撞胶囊体（CapsuleComponent）的位置脱节</strong>——如果不开启 <code>ForceRootLock</code> 将根骨骼固定在原点，动画自带的根位移会在普通跑动中把角色模型往前拖出胶囊体、停步时再拉回原位。而玩家通常说的<strong>“脚底滑步”</strong>（脚步节奏与地面位移速度对不上、像踩冰面），在 M1 中由另外两套机制共同解决：主角依靠 <strong>Motion Matching + 转向摩擦/加速度曲线</strong>实时匹配步幅与急停；NPC 枪兵则通过测量动画真实根速度并动态缩放 <code>PlayRate</code> 实现 1:1 步幅同步。
     </div>
 
     <div class="callout teal">
@@ -568,7 +562,7 @@ if (OutwardDot &gt; 0.0f)
         <div>
           <small>STAGE 1 · MOTION MATCHING</small>
           <b><code>PBZMotionMatchingPlayer</code></b>
-          <span>PoseSearch + 6 层 BlendStack + 3 阶段跳跃覆盖；非根运动态强制锁 <code>Bone 0 = RefPose</code>。</span>
+          <span>PoseSearch + 6 层 BlendStack + 3 阶段跳跃覆盖；普通移动状态下强制将根骨骼（<code>Bone 0</code>）归位到参考姿态（<code>RefPose</code>）。</span>
         </div>
         <div>
           <small>STAGE 2 · POSE HISTORY</small>
@@ -791,7 +785,7 @@ if (OutwardDot &gt; 0.0f)
     </div>
 
     <details class="source" id="src-anim">
-      <summary>PBZAnimInstance.cpp (L263–300) &amp; PBZAnimNode_UpperBodyLayeredSlot.cpp (L31–51) · 轨迹锁朝向与分层掩码</summary>
+      <summary>PBZAnimInstance.cpp (L263–300) &amp; PBZAnimNode_UpperBodyLayeredSlot.cpp (L31–51) · 轨迹朝向同步与上半身分层掩码</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/PBZAnimInstance.cpp · L263–300</div>
       <pre><code>// 静止或硬锁时把 MaxControllerYawRate 设为 0，彻底防止转镜头触发 Idle_Turn
 FPoseSearchTrajectoryData EffectiveTrajData = TrajectoryGenerationData;
@@ -1138,7 +1132,7 @@ const float DesiredNearYawOffset = CurrentBlendedSettings.NearTargetYawOffsetDeg
       <pre><code># 1. 编译 CodePBZEditor
 &amp; "F:\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" CodePBZEditor Win64 Development -Project="f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -WaitMutex -FromMsBuild
 
-# 2. 批量配置 985 条现役动画的 Root Motion 与锁根参数 (ADR-03)
+# 2. 批量配置 985 条现役动画的 Root Motion 与 ForceRootLock 参数 (ADR-03)
 &amp; "F:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -ExecutePythonScript="f:\workspace\projects\CodePBZ\UnrealProject\Scripts\ue_configure_pbz_root_motion.py" -unattended -nop4 -nosplash -NullRHI -stdout -FullStdOutLogOutput
 
 # 3. 重建 18 个 PoseSearchDB / Chooser / 5 相机 / 21 IA+IMC / CombatRoom 场景
