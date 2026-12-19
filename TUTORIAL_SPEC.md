@@ -44,7 +44,7 @@ codepbz-tutorial/
 ### 2.2 代码摘录与数据真实性规则
 
 - 所有参数、曲线关键帧、Tag 名称、源码路径与行号均须来自对应版本 `CodePBZ` 的真实源文件与自动化验收 JSON 报告。
-- `<details class="source">` 内展示精简且忠实于原文件的 C++ 代码摘录，并注明相对于 `CodePBZ/UnrealProject/Source/` 的文件路径与精确行号区间。
+- `<details class="source">` 内展示精简且忠实于原文件的代码摘录，并注明相对于 `CodePBZ/UnrealProject/Source/` 的文件路径与精确行号区间。C++ 代码块使用 `<pre><code class="language-cpp">`，PowerShell / 命令行脚本使用 `<details class="source shell">` 与 `<pre><code class="language-ps1">`，由 `shared/tutorial.js` 提供零依赖离线语法高亮。
 
 ### 2.3 中文技术文案规范
 

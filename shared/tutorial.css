@@ -412,6 +412,13 @@ pre {
   border-radius: 8px;
   max-height: 26em;
 }
+pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+}
 .source summary { display: flex; align-items: baseline; gap: 10px; list-style: none; }
 .source summary:before {
   content: "C++";
@@ -429,6 +436,19 @@ pre {
   font: 13px/1.5 var(--mono);
   margin: 6px 0 8px;
 }
+.source.shell summary:before {
+  content: "PS1";
+  color: #0e6f63;
+  background: var(--mint);
+}
+pre code .tok-com { color: #7f97b8; font-style: italic; }
+pre code .tok-kw { color: #c792ea; font-weight: 600; }
+pre code .tok-type { color: #7dd3fc; }
+pre code .tok-fn { color: #ffd580; }
+pre code .tok-str { color: #86efac; }
+pre code .tok-num { color: #f78c6c; }
+pre code .tok-mac { color: #fb923c; font-weight: 600; }
+pre code .tok-pre { color: #93c5fd; }
 
 /* Video Demo Stage & Controls */
 .video-board {

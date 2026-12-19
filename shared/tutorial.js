@@ -1,6 +1,69 @@
 (() => {
   const byId = (id) => document.getElementById(id);
 
+  // 0. Zero-dependency offline syntax highlighter (C++ & PowerShell/Shell)
+  const escHtml = (s) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const CPP_RE = new RegExp(
+    [
+      '(\\/\\*[\\s\\S]*?\\*\\/)', // 1: block comment
+      '(\\/\\/[^\\n]*)', // 2: line comment
+      '(^[ \\t]*#[ \\t]*\\w+[^\\n]*)', // 3: preprocessor directive
+      '("(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\')', // 4: string / char literal
+      '(\\b(?:0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFuUlL]*)\\b)', // 5: number
+      '(\\b(?:auto|bool|break|case|catch|char|class|const|constexpr|continue|default|delete|do|double|else|enum|explicit|extern|false|float|for|friend|if|inline|int|long|mutable|namespace|new|noexcept|nullptr|operator|override|private|protected|public|return|short|signed|sizeof|static|static_assert|static_cast|dynamic_cast|reinterpret_cast|const_cast|struct|switch|template|this|throw|true|try|typedef|typename|union|unsigned|using|virtual|void|volatile|while|final|uint8|uint16|uint32|uint64|int8|int16|int32|int64|size_t)\\b)', // 6: C++ keyword
+      '(\\b(?:UPROPERTY|UFUNCTION|UCLASS|USTRUCT|UENUM|GENERATED_BODY|TEXT|UE_LOG|check|ensure|Super|ThisClass|FORCEINLINE)\\b)', // 7: UE macro/special
+      '(\\b[AUFESIT][A-Z][A-Za-z0-9_]*\\b)', // 8: UE/C++ type or enum
+      '(\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\())', // 9: function name
+    ].join('|'),
+    'gm'
+  );
+
+  const highlightCpp = (src) =>
+    src.replace(CPP_RE, (m, block, line, pre, str, num, kw, mac, type, fn) => {
+      const e = escHtml(m);
+      if (block || line) return `<span class="tok-com">${e}</span>`;
+      if (pre) return `<span class="tok-pre">${e}</span>`;
+      if (str) return `<span class="tok-str">${e}</span>`;
+      if (num) return `<span class="tok-num">${e}</span>`;
+      if (kw) return `<span class="tok-kw">${e}</span>`;
+      if (mac) return `<span class="tok-mac">${e}</span>`;
+      if (type) return `<span class="tok-type">${e}</span>`;
+      if (fn) return `<span class="tok-fn">${e}</span>`;
+      return e;
+    });
+
+  const SHELL_RE = new RegExp(
+    [
+      '((?:^|[ \\t])#[^\\n]*)', // 1: comment
+      '("(?:\\\\.|[^"\\\\])*"|\'[^\']*\')', // 2: string
+      '(\\$[A-Za-z0-9_:]+)', // 3: variable
+      '((?<=[ \\t])-[A-Za-z][A-Za-z0-9_-]*)', // 4: CLI flag
+      '(\\b\\d+(?:\\.\\d+)?\\b)', // 5: number
+    ].join('|'),
+    'gm'
+  );
+
+  const highlightShell = (src) =>
+    src.replace(SHELL_RE, (m, com, str, v, flag, num) => {
+      const e = escHtml(m);
+      if (com) return `<span class="tok-com">${e}</span>`;
+      if (str) return `<span class="tok-str">${e}</span>`;
+      if (v) return `<span class="tok-type">${e}</span>`;
+      if (flag) return `<span class="tok-kw">${e}</span>`;
+      if (num) return `<span class="tok-num">${e}</span>`;
+      return e;
+    });
+
+  for (const code of document.querySelectorAll('details.source pre code, pre code[class*="language-"]')) {
+    if (code.dataset.highlighted) continue;
+    const raw = code.textContent || '';
+    const isShell = /language-(ps1|powershell|bash|sh|shell)\b/.test(code.className) || !!code.closest('details.shell');
+    code.innerHTML = isShell ? highlightShell(raw) : highlightCpp(raw);
+    code.dataset.highlighted = '1';
+  }
+
   // 1. Lightbox viewer for all .photo buttons
   const viewer = byId('viewer');
   if (viewer) {

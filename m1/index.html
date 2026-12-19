@@ -368,7 +368,7 @@
     <details class="source" id="src-foundation">
       <summary>PBZCharacterBase.cpp (L25–48) · 角色基类构造与 Tick 顺序约束</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Character/PBZCharacterBase.cpp · L25–48</div>
-      <pre><code>APBZCharacterBase::APBZCharacterBase(const FObjectInitializer& ObjectInitializer)
+      <pre><code class="language-cpp">APBZCharacterBase::APBZCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass&lt;UPBZCharacterMovementComponent&gt;(ACharacter::CharacterMovementComponentName))
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -508,7 +508,7 @@
     <details class="source" id="src-movement">
       <summary>PBZCharacterMovementComponent.cpp (L218–295 &amp; L680–746) · 转向曲线与三射线防坠落</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Character/PBZCharacterMovementComponent.cpp · L218–241, L680–746</div>
-      <pre><code>// 1. 在输入当帧读取 PendingMovementInputVector 计算速度与输入的转向夹角 [0..180 deg]
+      <pre><code class="language-cpp">// 1. 在输入当帧读取 PendingMovementInputVector 计算速度与输入的转向夹角 [0..180 deg]
 const FVector Vel2D(Velocity.X, Velocity.Y, 0.0f);
 const FVector PendingInput2D = CharacterOwner ? CharacterOwner-&gt;GetPendingMovementInputVector().GetSafeNormal2D() : FVector::ZeroVector;
 const FVector DesiredDir2D = !PendingInput2D.IsNearlyZero() ? PendingInput2D : FVector(Acceleration.X, Acceleration.Y, 0.0f).GetSafeNormal();
@@ -787,7 +787,7 @@ if (OutwardDot &gt; 0.0f)
     <details class="source" id="src-anim">
       <summary>PBZAnimInstance.cpp (L263–300) &amp; PBZAnimNode_UpperBodyLayeredSlot.cpp (L31–51) · 轨迹朝向同步与上半身分层掩码</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/PBZAnimInstance.cpp · L263–300</div>
-      <pre><code>// 静止或硬锁时把 MaxControllerYawRate 设为 0，彻底防止转镜头触发 Idle_Turn
+      <pre><code class="language-cpp">// 静止或硬锁时把 MaxControllerYawRate 设为 0，彻底防止转镜头触发 Idle_Turn
 FPoseSearchTrajectoryData EffectiveTrajData = TrajectoryGenerationData;
 EffectiveTrajData.MaxControllerYawRate = bAllowControllerSteeringInTrajectory ? SteeringMaxControllerYawRate : 0.0f;
 
@@ -893,7 +893,7 @@ if (bHasMovementInput &amp;&amp; PBZMove &amp;&amp; (ActiveRotMode == EPBZRotati
     <details class="source" id="src-input">
       <summary>PBZInputComponent.cpp (L5–59) &amp; PBZInputBufferComponent.cpp (L187–244) · 自定义触发器与分级路由</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Input/PBZInputComponent.cpp · L5–34</div>
-      <pre><code>ETriggerState UPBZHoldAndReleaseEarlyTrigger::UpdateState_Implementation(
+      <pre><code class="language-cpp">ETriggerState UPBZHoldAndReleaseEarlyTrigger::UpdateState_Implementation(
 	const UEnhancedPlayerInput* PlayerInput, FInputActionValue ModifiedValue, float DeltaTime)
 {
 	ETriggerState State = Super::UpdateState_Implementation(PlayerInput, ModifiedValue, DeltaTime);
@@ -1041,7 +1041,7 @@ if (bHasMovementInput &amp;&amp; PBZMove &amp;&amp; (ActiveRotMode == EPBZRotati
     <details class="source" id="src-camera">
       <summary>PBZTargetingComponent.cpp (L253–266) &amp; PBZCameraComponent.cpp (L246–302) · 五曲线打分与近距侧偏</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Camera/PBZTargetingComponent.cpp · L253–266</div>
-      <pre><code>const float WDist    = EvalCurve(DistanceWeightCurve, DistCm, 0.5f);
+      <pre><code class="language-cpp">const float WDist    = EvalCurve(DistanceWeightCurve, DistCm, 0.5f);
 const float WCamYaw  = EvalCurve(CameraYawWeightCurve, CamDeltaYaw, 0.5f);
 const float WCamPitch= EvalCurve(CameraPitchWeightCurve, CamDeltaPitch, 0.8f);
 const float WAvatar  = EvalCurve(AvatarRotationWeightCurve, AvatarDeltaYaw, 0.5f);
@@ -1053,7 +1053,7 @@ if (!Input2D.IsNearlyZero() &amp;&amp; !OwnerToTarget2D.IsNearlyZero())
 }
 return WDist * WCamYaw * WCamPitch * WAvatar * WInput;</code></pre>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Camera/PBZCameraComponent.cpp · L279–299</div>
-      <pre><code>const float RealDist2D = FVector::Dist2D(PlayerPos, LockedTarget-&gt;GetActorLocation());
+      <pre><code class="language-cpp">const float RealDist2D = FVector::Dist2D(PlayerPos, LockedTarget-&gt;GetActorLocation());
 const float NearAlpha = (CurrentBlendedSettings.NearTargetDistanceThresholdCm &gt; 1.0f)
 	? FMath::Clamp(1.0f - (RealDist2D / CurrentBlendedSettings.NearTargetDistanceThresholdCm), 0.0f, 1.0f)
 	: 0.0f;
@@ -1126,10 +1126,10 @@ const float DesiredNearYawOffset = CurrentBlendedSettings.NearTargetYawOffsetDeg
       </table>
     </div>
 
-    <details class="source" id="src-commands">
+    <details class="source shell" id="src-commands">
       <summary>命令行 · 一键编译 Editor、批量配置根运动、重建 M1 资产与跑通 9 阶段验收</summary>
       <div class="filepath">PowerShell 命令行（CodePBZ 根目录）</div>
-      <pre><code># 1. 编译 CodePBZEditor
+      <pre><code class="language-ps1"># 1. 编译 CodePBZEditor
 &amp; "F:\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" CodePBZEditor Win64 Development -Project="f:\workspace\projects\CodePBZ\UnrealProject\CodePBZ.uproject" -WaitMutex -FromMsBuild
 
 # 2. 批量配置 985 条现役动画的 Root Motion 与 ForceRootLock 参数 (ADR-03)
