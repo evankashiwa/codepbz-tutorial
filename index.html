@@ -19,7 +19,8 @@
     <nav class="top-nav" aria-label="主导航">
       <a href="#roadmap">系列目录</a>
       <a href="#spec">教程规范</a>
-      <a href="m1/">M1 教程直达</a>
+      <a href="m1/">M1 教程</a>
+      <a href="m2/">M2 教程</a>
     </nav>
     <div class="nav-tools">
       <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
@@ -39,17 +40,18 @@
         每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
       </p>
       <div class="hero-meta">
-        <span class="chip accent">M1 已发布 · 武侠 3C 核心实现</span>
-        <span class="chip blue">UE 5.8 · PoseSearch / Chooser / GAS</span>
-        <span class="chip teal">统一规格持续更新 M2–M5</span>
+        <span class="chip accent">M1 / M2 已发布 · 3C 与双武器战斗</span>
+        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping</span>
+        <span class="chip teal">统一规格持续更新 M3–M5</span>
       </div>
       <div class="cfg-index">
         <b>快速入口：</b>
-        <a href="m1/">进入 M1 图解教程 →</a>
-        <a href="m1/#plugins">M1 工程插件说明</a>
-        <a href="m1/#movement">边缘防坠落与软碰撞 Debug</a>
-        <a href="m1/#animation">18 库 Motion Matching</a>
-        <a href="m1/#camera">LazyYaw（镜头延迟偏航）相机栈</a>
+        <a href="m1/">M1 武侠 3C 图解 →</a>
+        <a href="m2/">M2 双武器战斗图解 →</a>
+        <a href="m2/#shachi">GAS 杀气机制</a>
+        <a href="m2/#demo-sweeps">刀刃扫掠 3D Debug</a>
+        <a href="m2/#combo-sim">50 招式模拟器</a>
+        <a href="m2/#cloth">20 链 Verlet 布料物理</a>
       </div>
     </div>
     <div>
@@ -80,15 +82,16 @@
         <a class="hub-cta" href="m1/">打开 M1 完整图解教程 →</a>
       </article>
 
-      <article class="hub-card planned">
+      <article class="hub-card active">
         <div class="hero-meta" style="margin-top:0;">
-          <span class="badge gold">下一篇 · M2 完成后按统一规格发布</span>
+          <span class="badge teal">已发布 · 可在线阅读</span>
           <span class="badge">M2</span>
         </div>
         <h3 style="margin:4px 0;">M2：GAS 杀气机制、四阶段 Montage 与双武器连招</h3>
         <p style="font-size:15px;color:#405572;">
-          将按同款格式拆解基于 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）构建的 <code>PBZCombatAttributeSet</code> 杀气消耗与回复机制、<code>Start/Act/Combo/Recovery</code> 四阶段 <strong>Montage</strong>（动画蒙太奇）状态机、子帧插值双刃攻击判定（开启 <code>DrawMeleeSweeps</code> 录屏）、49 招式自动构建管线与连段中 <strong>SWT</strong>（Switch Weapon Transform，易武变招）。
+          完整拆解基于 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）构建的 <code>PBZCombatAttributeSet</code> 杀气消耗与回复机制、<code>Start/Act/Combo/Recovery</code> 四阶段 <strong>Montage</strong>（动画蒙太奇）状态机、4–8 子步插值双刃攻击判定（开启 <code>pbz.DrawMeleeSweeps 1</code> 录屏）、双武器 50 招式与 149 段弹道离线构建、空中 <code>0.08×→5.0×</code> 重力下砸，以及 20 链纯 C++ Verlet/PBD 布料长发物理（含 4 段实机/3D Debug 视频、10 张 UE 编辑器实拍与 50 招式交互模拟器）。
         </p>
+        <a class="hub-cta" href="m2/">打开 M2 完整图解教程 →</a>
       </article>
 
       <article class="hub-card planned">
@@ -143,7 +146,10 @@
 
 <footer>
   <span>CodePBZ Tutorial Series · Built with UE 5.8 · Hosted on GitHub Pages</span>
-  <a href="m1/">立即阅读 M1 教程 →</a>
+  <span style="display:flex;gap:18px;">
+    <a href="m1/">阅读 M1 教程 →</a>
+    <a href="m2/">阅读 M2 教程 →</a>
+  </span>
 </footer>
 
 <dialog id="viewer" aria-label="图片放大查看">

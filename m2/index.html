@@ -1,0 +1,1515 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>M2 图解教程 · CodePBZ 战斗框架、杀气机制与双武器连招（UE 5.8）</title>
+<link rel="stylesheet" href="../shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../" title="返回系列总览">
+      <span class="brand-badge">M2</span>
+      CodePBZ 图解教程
+      <span class="sub">战斗框架与双武器连招</span>
+    </a>
+    <nav class="top-nav" aria-label="章节导航">
+      <a href="#overview">导读</a>
+      <a href="#plugins">01 插件</a>
+      <a href="#shachi">02 杀气</a>
+      <a href="#montage">03 状态机</a>
+      <a href="#sweep">04 扫掠</a>
+      <a href="#combos">05 连招</a>
+      <a href="#cloth">06 布料</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="catalogOpen">目录</button>
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ==================== 导读 ==================== -->
+  <div class="intro" id="overview">
+    <div>
+      <div class="eyebrow">MILESTONE 2 · UE 5.8 战斗系统实战拆解</div>
+      <h1>高速双武器战斗实现原理：<em>CodePBZ M2</em> 图解教程</h1>
+      <p class="lead">
+        有了 M1 稳固的 <strong>3C</strong>（Character 角色、Control 操控、Camera 相机）基础后，M2 把整套高速武侠近战真正立了起来：用 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）驱动攻防一体的杀气资源与伤害结算，用 <strong>四阶段 Montage（动画蒙太奇）通知状态机</strong> 统管追身吸附、起手转向、多段弹道、霸体与空中重力下砸，再叠加 <strong>4–8 子步插值刀刃扫掠</strong>、<strong>双武器 50 招式无缝易武</strong>，以及<strong>纯 C++ 20 链 Verlet / PBD（位置动力学）布料长发系统</strong>。
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        本篇延续 M1 的统一规格，结合 <strong>UE 5.8</strong>（Unreal Engine 5.8，虚幻引擎 5.8）编辑器实拍面板、<strong>4 段实机与 3D Debug 可视化录屏</strong>、<strong>双武器连招交互模拟器</strong>与真实 C++ 源码摘录，逐层拆解 M2 的核心实现。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">50 招式 · 149 独立弹道通知</span>
+        <span class="chip blue">156 原生 GameplayTags · GAS 杀气机制</span>
+        <span class="chip teal">20 链 64 骨骼纯 C++ 布料长发物理</span>
+      </div>
+      <div class="cfg-index">
+        <b>直达关键演示：</b>
+        <a href="#demo-combo">双武器连段与易武实机视频</a>
+        <a href="#montage">四阶段 Montage 与防跳变方案</a>
+        <a href="#demo-sweeps">子帧刀刃扫掠 3D Debug 视频</a>
+        <a href="#combo-sim">50 招式连段与杀气模拟器</a>
+        <a href="#demo-air">高优打断与 5.0× 空中下砸视频</a>
+        <a href="#demo-cloth">20 链布料与背刀 3D Debug 视频</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_cover_combat.png" alt="CodePBZ M2 实机近战对决画面（主角拔刀斩击锁定中的紫色枪兵，显示敌方血量与杀气条，关闭 Debug HUD）">
+        </button>
+        <figcaption><code>/Game/Maps/CombatRoom</code> M2 实机近战画面（常态关闭左上角 <strong>Debug HUD</strong> 平视调试信息面板，保留敌方血量/杀气条与硬锁菱形准星）。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <details style="margin:18px 0 6px;">
+    <summary>常用英文缩写与术语速查（初次阅读可展开参考）</summary>
+    <div class="data-table" style="margin-top:12px;">
+      <table>
+        <thead><tr><th>缩写 / 术语</th><th>英文全称</th><th>中文含义与在本文中的用途</th></tr></thead>
+        <tbody>
+          <tr><td><strong>GAS / ASC / GA / GE</strong></td><td>Gameplay Ability System</td><td>虚幻官方技能系统（GAS）及其技能组件（ASC）、技能实例（GA）与属性效果（GE）</td></tr>
+          <tr><td><strong>ExecCalc</strong></td><td>GameplayEffectExecutionCalculation</td><td>GAS 自定义执行计算类，用于编写需要多属性捕获或条件判断的伤害与回复公式</td></tr>
+          <tr><td><strong>SetByCaller</strong></td><td>SetByCaller Magnitude</td><td>由调用方按 GameplayTag 动态注入数值的 GE 传参机制</td></tr>
+          <tr><td><strong>Shachi（杀气）</strong></td><td>Shachi Gauge</td><td>本作攻防一体的核心战斗资源：重击/绝技消耗、受击削减，归零触发破防（<code>Stand.Break</code>）</td></tr>
+          <tr><td><strong>ADR-01</strong></td><td>Architecture Decision Record 01</td><td>架构决策记录 01：定义由四阶段 <code>AnimNotifyState</code> 统一驱动近战招式状态机的规范</td></tr>
+          <tr><td><strong>Montage / ANS</strong></td><td>AnimMontage / AnimNotifyState</td><td>用于播放一次性招式动画的动画蒙太奇（Montage）及其区间状态通知（ANS）</td></tr>
+          <tr><td><strong>Motion Warping</strong></td><td>Motion Warping（<code>SkewWarp</code>）</td><td>UE 官方根运动变形插件，在起手阶段把招式位移平滑拉伸吸附到目标身前理想距离</td></tr>
+          <tr><td><strong>SWT</strong></td><td>Switch Weapon Transform</td><td>易武变招：在待机、疾跑、连段或空中短按切武键直接派生另一把武器的变招攻击</td></tr>
+          <tr><td><strong>DataAsset</strong></td><td>Primary Data Asset</td><td>纯数据配置资产（如 <code>DA_MoveSet_*</code>、<code>DA_ClothConfig_Hun</code>），用于解耦规则与代码</td></tr>
+          <tr><td><strong>Verlet / PBD</strong></td><td>Verlet Integration / Position-Based Dynamics</td><td>韦尔莱积分与基于位置的约束动力学求解算法，用于纯 C++ 实时模拟布料与长发</td></tr>
+          <tr><td><strong>CVar / HUD</strong></td><td>Console Variable / Heads-Up Display</td><td>控制台开关变量（如 <code>pbz.DrawMeleeSweeps 1</code>）与平视调试信息面板（HUD）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- ==================== 架构总览 ==================== -->
+  <section id="pipeline">
+    <div class="num"><span>OVERVIEW</span> 一次出招的数据执行流水线与资产规模</div>
+    <h2>从按下攻击键到削血削杀气：M2 单次出招的完整数据流</h2>
+    <p>
+      动作战斗系统最容易失控的地方，是把输入判断、资源消耗、动画播放、转向追身、碰撞命中和状态清理散落在蓝图与角色脚本的各个角落。<code>CodePBZ M2</code> 采用 <strong>ADR-01（架构决策记录 01）</strong> 数据驱动架构：输入缓冲只管按阶段分流，战斗组件只管查表与实例隔离，<strong>GAS</strong> 负责校验资源与驱动 <strong>Montage</strong>，而追身、转向、扫掠、霸体与重力全部由 Montage 上四条确定性的 <code>AnimNotifyState</code>（动画状态通知）轨道按帧驱动。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · CodePBZ M2 近战招式全流程数据流（ADR-01）</span>
+        <small>输入路由 → GAS 校验与技能激活 → 4 轨 Montage 通知 → 子帧扫掠 → 伤害与杀气结算</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 340" role="img" aria-label="CodePBZ M2 近战招式数据执行流水线架构图">
+          <defs>
+            <marker id="arr-m2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-m2t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-m2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-m2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+
+          <!-- Step 1: Input & Combat Resolve -->
+          <rect x="16" y="18" width="222" height="190" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="127" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">① 输入分流与招式解析</text>
+          <rect x="30" y="54" width="194" height="58" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="127" y="75" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">UPBZInputBufferComponent</text>
+          <text x="127" y="93" text-anchor="middle" font-size="10.8" fill="#4f607a">起手 / 连段 / 高优打断三组规则</text>
+          <text x="127" y="106" text-anchor="middle" font-size="10.2" fill="#4f607a">闪避 0.35s · 攻击预输入 0.22s</text>
+
+          <rect x="30" y="128" width="194" height="66" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="127" y="149" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">UPBZCombatComponent</text>
+          <text x="127" y="167" text-anchor="middle" font-size="10.8" fill="#4f607a">查 DA_MoveSet_* 解析起手/派生</text>
+          <text x="127" y="183" text-anchor="middle" font-size="10.2" fill="#2049b8">Draw · Dash · Air · Combo · SWT</text>
+
+          <line x1="127" y1="112" x2="127" y2="126" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-m2b)"/>
+
+          <!-- Step 2: GAS Ability Gate -->
+          <rect x="266" y="18" width="214" height="190" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="373" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b">② GAS 校验与原子交接</text>
+          <rect x="280" y="54" width="186" height="62" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="373" y="74" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747" class="mono">UPBZGameplayAbility_Melee</text>
+          <text x="373" y="92" text-anchor="middle" font-size="10.6" fill="#4f607a">1. CanAffordShachiCost() 预检</text>
+          <text x="373" y="107" text-anchor="middle" font-size="10.6" fill="#4f607a">2. 递增 MoveInstanceId 隔离旧招</text>
+
+          <rect x="280" y="128" width="186" height="66" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="373" y="148" text-anchor="middle" font-size="11.2" font-weight="700" fill="#8d490b">CommitAbility + 播放任务</text>
+          <text x="373" y="166" text-anchor="middle" font-size="10.5" fill="#4f607a">扣杀气 · 触发 1.0s 冷却标签</text>
+          <text x="373" y="182" text-anchor="middle" font-size="10.5" fill="#4f607a">bStopWhenAbilityEnds = false</text>
+
+          <line x1="238" y1="158" x2="264" y2="158" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-m2g)"/>
+          <line x1="373" y1="116" x2="373" y2="126" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-m2g)"/>
+
+          <!-- Step 3: 4-Track Montage -->
+          <rect x="508" y="18" width="248" height="190" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="632" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">③ UAnimMontage · 4 轨通知驱动</text>
+
+          <rect x="522" y="52" width="220" height="31" rx="5" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="632" y="71" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">轨 0：ActionPhase (Start→Act→Combo→Rec)</text>
+
+          <rect x="522" y="89" width="220" height="31" rx="5" fill="#eaf1ff" stroke="#9ab8ee"/>
+          <text x="632" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">轨 1：SkewWarp 追身 + 800°/s 转向窗</text>
+
+          <rect x="522" y="126" width="220" height="31" rx="5" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="632" y="145" text-anchor="middle" font-size="11" font-weight="700" fill="#b82925">轨 2：MeleeDeflectBullet (149 弹道)</text>
+
+          <rect x="522" y="163" width="220" height="31" rx="5" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="632" y="182" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">轨 3：Endure 霸体 / 0.08×→5.0× 重力</text>
+
+          <line x1="480" y1="114" x2="506" y2="114" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-m2t)"/>
+
+          <!-- Step 4: Sweep & Damage -->
+          <rect x="784" y="18" width="200" height="190" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="884" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">④ 扫掠命中与属性结算</text>
+          <rect x="798" y="54" width="172" height="62" rx="7" fill="#fff" stroke="#ecc5c3"/>
+          <text x="884" y="74" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">UPBZSweepTraceSubsystem</text>
+          <text x="884" y="92" text-anchor="middle" font-size="10.5" fill="#4f607a">4–8 步帧间插值 Box 扫掠</text>
+          <text x="884" y="107" text-anchor="middle" font-size="10.5" fill="#4f607a">SwingTokenId 单挥去重</text>
+
+          <rect x="798" y="128" width="172" height="66" rx="7" fill="#fff" stroke="#ecc5c3"/>
+          <text x="884" y="148" text-anchor="middle" font-size="11.2" font-weight="700" fill="#b82925" class="mono">GE_PBZMeleeDamage</text>
+          <text x="884" y="166" text-anchor="middle" font-size="10.5" fill="#4f607a">双通道削减 HP 与 Shachi</text>
+          <text x="884" y="182" text-anchor="middle" font-size="10.5" fill="#4f607a">归零授予 Break / Dead</text>
+
+          <line x1="756" y1="142" x2="782" y2="142" stroke="#b82925" stroke-width="2" marker-end="url(#arr-m2r)"/>
+          <line x1="884" y1="116" x2="884" y2="126" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-m2r)"/>
+
+          <!-- Bottom Layer: Shared Runtime Services -->
+          <rect x="16" y="232" width="968" height="90" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+          <text x="500" y="253" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">共用运行时支撑层（所有招式与角色共用的基础组件与离线资产）</text>
+
+          <rect x="32" y="266" width="222" height="42" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="143" y="284" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">PBZGameplayTags.cpp</text>
+          <text x="143" y="300" text-anchor="middle" font-size="10.5" fill="#4f607a">10 大命名空间 · 156 项原生标签</text>
+
+          <rect x="270" y="266" width="222" height="42" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="381" y="284" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">UPBZEquipmentComponent</text>
+          <text x="381" y="300" text-anchor="middle" font-size="10.5" fill="#4f607a">手/背双插槽定时收拔与原子换武</text>
+
+          <rect x="508" y="266" width="222" height="42" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="619" y="284" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">PBZAnimNode_ClothDynamics</text>
+          <text x="619" y="300" text-anchor="middle" font-size="10.5" fill="#4f607a">20 链 64 骨骼 Verlet/PBD 物理</text>
+
+          <rect x="746" y="266" width="222" height="42" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="857" y="284" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">PBZCombatMontageBuilder</text>
+          <text x="857" y="300" text-anchor="middle" font-size="10.5" fill="#4f607a">50 Montage + 2 套 MoveSet 生成</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        注：图中每个方块均对应 <code>UnrealProject/Source/CodePBZ/</code> 与 <code>CodePBZEditor/</code> 内的真实 C++ 类，后文各章将按编号逐一展开。
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>CodePBZ M2 核心资产与系统规模一览<span>所有数据与生成报告 pbz_m2_asset_report.json 一致</span></caption>
+        <thead>
+          <tr><th>模块域</th><th>核心资产 / 代码位置</th><th>量化规模</th><th>职责说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>GAS 属性与效果</strong></td><td><code>AbilitySystem/PBZCombatAttributeSet.*</code> &amp; <code>Effects/</code></td><td class="numcol">4 GE · 2 ExecCalc</td><td>杀气消耗、1.0s 回复冷却、0.1s 周期回复、双通道血量/杀气伤害结算</td></tr>
+          <tr><td><strong>GAS 主动技能</strong></td><td><code>AbilitySystem/Abilities/PBZGameplayAbility_{Melee,Dodge}.*</code></td><td class="numcol">2 核心 GA</td><td>统一承载 50 招近战与持续型 4 向闪避，支持破防/死亡 Tag 自动拦截</td></tr>
+          <tr><td><strong>Montage 通知套件</strong></td><td><code>Animation/ANS_PBZ*.h/.cpp</code></td><td class="numcol">5 类 ANS · 4 轨</td><td>四阶段状态、起手 800°/s 转向、多弹道扫掠、霸体栈、0.08×→5.0× 空中重力</td></tr>
+          <tr><td><strong>离线构建资产</strong></td><td><code>/Game/PBZ/Animation/Montages/{TangBlade,DoubleBlade}/</code></td><td class="numcol">50 Montage · 149 弹道</td><td>唐横刀 24 招 + 双刀 26 招，含多段剪裁倍速、<code>SkewWarp</code> 与 2 套 MoveSet</td></tr>
+          <tr><td><strong>背挂装备与布料</strong></td><td><code>Character/PBZEquipmentComponent.*</code> &amp; <code>PBZAnimNode_PBZClothDynamics.*</code></td><td class="numcol">20 链 · 64 骨骼 · 17 胶囊</td><td>静止/跑动收拔刀背挂切换；纯 C++ 实时布料与长发物理</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 01 插件落地 ==================== -->
+  <section id="plugins">
+    <div class="num"><span>01</span> M2 深度启用的 UE 5.8 官方插件与 156 项原生标签</div>
+    <h2>从“预置挂载”到“全量运转”：M2 落地了哪些 UE 官方机制</h2>
+    <p>
+      M1 阶段已经在 <code>CodePBZ.uproject</code> 中预先启用了全部官方插件，但像 <code>GameplayAbilities</code> 和 <code>MotionWarping</code> 在 M1 里只搭了空架子。M2 正式把这几套 UE 5.8 官方引擎能力接入高频近战主循环，并把原生 <code>GameplayTags</code>（层级状态标签）统一集中到单一定义文件 <code>PBZGameplayTags.cpp</code>（10 个命名空间共 <strong>156 项</strong>，清理了配置文件中的重复条目避免命名漂移）。
+    </p>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_content_montages.png" alt="UE 5.8 Content Browser 展示 /Game/PBZ/Animation/Montages/TangBlade 下的 24 个自动生成战斗 Montage">
+        </button>
+        <figcaption><strong>UE 编辑器 · Content Browser（<code>/Game/PBZ/Animation/Montages/TangBlade</code>）：</strong>唐横刀 24 个与双刀 26 个战斗 Montage 均由编辑器构建器一键生成并落盘。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_project_tags.png" alt="UE 5.8 Project Settings 中的 GameplayTags 面板">
+        </button>
+        <figcaption><strong>UE 编辑器 · Project Settings → GameplayTags：</strong>M2 将全部 156 项标签统一收归 <code>PBZGameplayTags.cpp</code> 原生注册，涵盖 50 招 <code>Combat.Move.*</code>、8 向 <code>Deflect.Direction.*</code> 与空中限次标签。</figcaption>
+      </figure>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>M2 核心运转的 4 组 UE 5.8 官方插件与引擎机制<span>均属引擎原生内置能力，无第三方战斗插件依赖</span></caption>
+        <thead>
+          <tr><th>插件 / 引擎机制</th><th>它是干什么的</th><th>UE 里通用怎么用</th><th>CodePBZ M2 里怎么用到了</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong><code>GameplayAbilities</code></strong><br><span class="badge accent">GAS 核心</span></td>
+            <td>UE 官方技能与属性框架，提供 <code>UAttributeSet</code>、<code>UGameplayEffect</code>、<code>UGameplayEffectExecutionCalculation</code>（ExecCalc）与 <code>UAbilityTask_PlayMontageAndWait</code>。</td>
+            <td>通常在蓝图中创建 GE 资产并在 GA 蓝图连线 <code>PlayMontageAndWait</code>、<code>ApplyGameplayEffectToTarget</code>。</td>
+            <td>全纯 C++ 落地：<code>UPBZCombatAttributeSet</code> 定义 22 项属性与元属性；4 个纯 C++ GE（含 <code>UTargetTagsGameplayEffectComponent</code> 现代组件写法）与 2 个 <code>ExecCalc</code> 驱动杀气与双通道伤害；<code>GA_Melee</code> 与持续型 <code>GA_Dodge</code> 统一接管攻防优先级与状态门控。</td>
+          </tr>
+          <tr>
+            <td><strong><code>MotionWarping</code></strong><br><span class="badge blue">追身吸附</span></td>
+            <td>在播放带 Root Motion（根运动）的 Montage 时，按指定时间窗口动态缩放/偏移根位移，使角色精准落到目标点。</td>
+            <td>在角色挂 <code>UMotionWarpingComponent</code>，在 Montage 添加 <code>AnimNotifyState_MotionWarping</code> 并选用 <code>SkewWarp</code>，运行时调用 <code>AddOrUpdateWarpTarget</code>。</td>
+            <td>在 50 个 Montage 的 Track 1 写入 <code>URootMotionModifier_SkewWarp</code>（<code>WarpTargetName="PBZAttackTarget"</code>、<code>bWarpTranslation=true</code>、<code>bIgnoreZAxis=true</code>、<strong><code>bWarpRotation=false</code></strong>），由 <code>ANS_PBZActionPhase(Start)</code> 结合 <code>60°</code> 软锁锥角与 3 点悬崖安全探针动态写目标点。</td>
+          </tr>
+          <tr>
+            <td><strong><code>AnimMontage</code> 并发通知隔离</strong><br><span class="badge teal">UE 5.8 动画</span></td>
+            <td>UE 5 动画系统支持为每个 <code>UAnimNotifyState</code> 设置 <code>NoMergeOnConcurrentPlay</code> 标志，并在 <code>FAnimNotifyEventReference</code> 中携带 <code>FAnimNotifyMontageInstanceContext</code>。</td>
+            <td>当同一资产的两个 Montage 实例在交叉淡入淡出期间短暂重叠时，默认通知会合并或串扰。</td>
+            <td>M2 全部 5 类 <code>ANS_PBZ*</code> 构造函数均置位 <code>NoMergeOnConcurrentPlay</code>，且 <code>UPBZCombatComponent::ShouldProcessMoveNotify()</code> 比对 <code>MontageInstanceID</code>，彻底杜绝收招重放同招时旧实例的 <code>NotifyEnd</code> 清空新招状态。</td>
+          </tr>
+          <tr>
+            <td><strong><code>PythonScriptPlugin</code> + <code>CodePBZEditor</code></strong><br><span class="badge gold">离线管线</span></td>
+            <td>支持命令行无头运行 Python 调用 C++ 编辑器库批量生成与校验资产。</td>
+            <td>编写 <code>UBlueprintFunctionLibrary</code> 暴露构建函数，通过 <code>UnrealEditor-Cmd -ExecutePythonScript</code> 执行。</td>
+            <td><code>PBZCombatMontageBuilder.cpp</code> 读取 JSON 招式表，以确定性 MD5 GUID 生成 50 个多段变速 Montage、149 个独立弹道通知与 2 套 <code>UPBZWeaponMoveSetDataAsset</code>，保证任意机器可 100% 复现。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 02 GAS 杀气机制与伤害结算 ==================== -->
+  <section id="shachi">
+    <div class="num"><span>02</span> GAS 杀气机制、伤害计算与状态门控</div>
+    <h2>攻防一体的杀气（Shachi）资源：扣费、冷却、暂停与破防</h2>
+    <p>
+      在高速武侠战斗里，资源条不能只是“蓝条”，而要同时约束进攻节奏与防御承压。<code>CodePBZ</code> 把 <strong>Shachi（杀气）</strong> 设计为攻防共用的核心属性：玩家释放重击（消耗 <code>50~100</code>）或武学绝技（<code>50</code>）会主动消耗杀气；被刀刃命中时同样会削减受击方的杀气；一旦任意一方杀气归零，系统自动授予 <code>CharacterState.Stand.Break</code>（破防状态）并拦截后续出招与闪避。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · GAS 杀气经济与双通道伤害结算数据流</span>
+        <small>UPBZCombatAttributeSet + 4 个纯 C++ GameplayEffect + 2 个 ExecCalc</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 328" role="img" aria-label="GAS 杀气经济与双通道伤害结算数据流图">
+          <defs>
+            <marker id="arr-s1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-s2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-s3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-s4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+
+          <!-- Left: 3 GameplayEffects feeding AttributeSet -->
+          <rect x="18" y="18" width="302" height="82" rx="9" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="34" y="40" font-size="12" font-weight="700" fill="#8d490b" class="mono">GE_PBZShachiCost (Instant)</text>
+          <text x="34" y="60" font-size="11" fill="#5e401c">SetByCaller: Combat.SetByCaller.Cost.Shachi</text>
+          <text x="34" y="78" font-size="10.8" fill="#5e401c">写入元属性 IncomingShachiCost → 同步触发 1.0s 冷却</text>
+
+          <rect x="18" y="118" width="302" height="90" rx="9" fill="#edf8f5" stroke="#9dd2c5"/>
+          <text x="34" y="140" font-size="12" font-weight="700" fill="#056b5c" class="mono">GE_PBZShachiRegen (Infinite · 0.1s)</text>
+          <text x="34" y="160" font-size="11" fill="#142747">UPBZShachiRegenExecCalc 每 0.1s +3.332 杀气</text>
+          <text x="34" y="178" font-size="10.5" fill="#4f607a">若含 RegenBlocked / Stance.Guard /</text>
+          <text x="34" y="194" font-size="10.5" fill="#4f607a">Stand.Break / Dead 标签则当拍自动跳过</text>
+
+          <rect x="18" y="226" width="302" height="84" rx="9" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="34" y="248" font-size="12" font-weight="700" fill="#b82925" class="mono">GE_PBZMeleeDamage (Instant)</text>
+          <text x="34" y="268" font-size="11" fill="#142747">UPBZMeleeDamageExecCalc 双通道捕获攻防属性</text>
+          <text x="34" y="286" font-size="10.5" fill="#4f607a">同步写入 IncomingHealthDamage + IncomingShachiDamage</text>
+
+          <!-- Center: AttributeSet -->
+          <rect x="366" y="34" width="300" height="260" rx="10" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.8"/>
+          <text x="516" y="58" text-anchor="middle" font-size="13" font-weight="700" fill="#2049b8" class="mono">UPBZCombatAttributeSet</text>
+          <text x="516" y="76" text-anchor="middle" font-size="10.8" fill="#4f607a">PostGameplayEffectExecute 统一结算与夹紧</text>
+
+          <rect x="384" y="92" width="264" height="44" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="516" y="111" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">Health / HealthMax</text>
+          <text x="516" y="127" text-anchor="middle" font-size="10.5" fill="#4f607a">主角 850 · 枪兵靶桩 1210</text>
+
+          <rect x="384" y="146" width="264" height="56" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="516" y="165" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">Shachi / ShachiMax / Regen</text>
+          <text x="516" y="181" text-anchor="middle" font-size="10.5" fill="#4f607a">主角 400 (33.32/s, 12s 回满) · 枪兵 800</text>
+          <text x="516" y="195" text-anchor="middle" font-size="10.2" fill="#2049b8">Impact / Reflect / Defence 三通道倍率</text>
+
+          <rect x="384" y="212" width="264" height="66" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="516" y="231" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">AttackPower · DefensePower · Endure</text>
+          <text x="516" y="247" text-anchor="middle" font-size="10.5" fill="#4f607a">攻 100 / 防 10 · ActiveEndureLevel 霸体栈</text>
+          <text x="516" y="263" text-anchor="middle" font-size="10.2" fill="#4f607a">移速属性对齐 130 / 600 / 750 / 200 cm/s</text>
+
+          <!-- Right: State Tags & Delegates -->
+          <rect x="712" y="18" width="270" height="86" rx="9" fill="#fffaf0" stroke="#e2c286"/>
+          <text x="728" y="40" font-size="11.5" font-weight="700" fill="#8d490b">NotifyShachiSpent()</text>
+          <text x="728" y="59" font-size="10.8" fill="#5e401c">施加 GE_PBZShachiRegenBlock (1.0s)</text>
+          <text x="728" y="77" font-size="10.5" fill="#4f607a" class="mono">→ CharacterState.Shachi.RegenBlocked</text>
+
+          <rect x="712" y="122" width="270" height="86" rx="9" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="728" y="144" font-size="11.5" font-weight="700" fill="#b82925">Shachi ≤ 0 → 破防触发</text>
+          <text x="728" y="163" font-size="10.8" fill="#142747" class="mono">→ CharacterState.Stand.Break</text>
+          <text x="728" y="181" font-size="10.5" fill="#4f607a">拦截 GA_Melee / GA_Dodge · 广播 OnShachiBroken</text>
+          <text x="728" y="197" font-size="10.2" fill="#4f607a">NPC 靶桩 3.0s 后自动回满以便持续练招</text>
+
+          <rect x="712" y="226" width="270" height="84" rx="9" fill="#f4f7fb" stroke="#9db0ca"/>
+          <text x="728" y="248" font-size="11.5" font-weight="700" fill="#142747">Health ≤ 0 → 倒地/死亡</text>
+          <text x="728" y="267" font-size="10.8" fill="#142747" class="mono">→ CharacterState.Dead</text>
+          <text x="728" y="285" font-size="10.5" fill="#4f607a">广播 OnDamaged 供 M4 受击硬直与顿帧消费</text>
+
+          <!-- Arrows -->
+          <line x1="320" y1="60" x2="364" y2="110" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-s4)"/>
+          <line x1="320" y1="164" x2="364" y2="164" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-s2)"/>
+          <line x1="320" y1="268" x2="364" y2="220" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-s3)"/>
+
+          <line x1="666" y1="100" x2="710" y2="62" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-s4)"/>
+          <line x1="666" y1="168" x2="710" y2="168" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-s3)"/>
+          <line x1="666" y1="230" x2="710" y2="264" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-s1)"/>
+        </svg>
+      </div>
+      <div class="figcap">
+        <code>UGameplayEffect_PBZShachiRegenBlock</code> 采用 UE 5.8 现代化的 <code>UTargetTagsGameplayEffectComponent</code> 授予冷却标签，不再使用旧版已弃用的 <code>InheritableOwnedTagsContainer</code>。
+      </div>
+    </div>
+
+    <h3>2.1 双通道减伤公式与回复暂停规则</h3>
+    <p>
+      <code>UPBZMeleeDamageExecCalc</code> 同时捕获攻击方的 <code>AttackPower</code>（攻击力，基准 100）、<code>ImpactShachi</code>（进攻削精倍率，基准 1.0）与受击方的 <code>DefensePower</code>（防御力，基准 10）、<code>DefenceShachi</code>（防御抗削倍率，基准 1.0），在一拍内同时结算血量伤害与杀气削减：
+    </p>
+    <p style="font-family:var(--mono);background:var(--card);border:1px solid var(--line);padding:12px 16px;border-radius:8px;font-size:14.8px;line-height:1.7;">
+      FinalHealthDmg = BaseHealthDmg × (AttackPower / 100) × (100 / (100 + DefensePower))<br>
+      FinalShachiDmg = BaseShachiDmg × ImpactShachi / max(0.1, DefenceShachi)
+    </p>
+    <p>
+      在基准值（攻 100、防 10）下，防御减伤系数平滑落在 <code>100 / 110 ≈ 0.909×</code>，既避免硬减法把轻击削成 0，也保留了后续装备与强化词条的缩放空间。另一方面，只要角色身上挂有 <code>CharacterState.Shachi.RegenBlocked</code>（耗气后 1.0s 冷却）、<code>CharacterState.Stance.Guard</code>（按住防御架势）、<code>CharacterState.Stand.Break</code>（破防）或 <code>CharacterState.Dead</code> 任意一项，<code>UPBZShachiRegenExecCalc</code> 就会跳过当拍回复。
+    </p>
+
+    <div class="video-board" id="demo-combo">
+      <div class="video-head">
+        <b>实机演示 01 · 拔刀斩、唐横刀 5 连、连招易武（SWT）与双刀交叉派生</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · HUD OFF · 敌方血量/杀气条 ON</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m2_cover_combat.png">
+          <source src="media/m2_demo_combo_swt_shachi.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="9.50" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">9.50s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.4s · 收刀背挂态起手拔刀斩（Tang.A_Draw）</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.40" data-phase="0.4s · 收刀背挂态直接起手拔刀斩（Tang.A_Draw）">0.4s 拔刀斩</button>
+            <button type="button" data-sec="1.80" data-phase="1.8s · 唐横刀 5 连轻击（AA → AAAAA）无缝交叉叠化">1.8s 唐刀 5 连</button>
+            <button type="button" data-sec="3.80" data-phase="3.8s · 连招中短按 1 瞬切双刀易武（Double.SWT）与敌方破防">3.8s 易武破防</button>
+            <button type="button" data-sec="6.80" data-phase="6.8s · 双刀 AAAB → AAABB 轻重交叉与收招移动取消">6.8s 双刀交叉与取消</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        注意观察紫色枪兵头顶的双层状态条：红色为生命值（<code>1210 HP</code>），金色为杀气槽（<code>800 Shachi</code>）。连续命中削空杀气后触发破防，约 3.0s 后自动回满供持续练招；最后一段收刀尾帧（<code>Recovery</code>）推摇杆立即切回平滑跑动。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_tang_combo.png" alt="唐横刀连段挥斩实机截图，敌方血量与金色杀气槽同步下降">
+        </button>
+        <figcaption><strong>实机帧 · 唐横刀 5 连轻击：</strong><code>MotionWarping</code> 拉近距离，交叉叠化衔接无回 Idle 闪烁，敌方血条与杀气槽随命中实时下降。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_swt_axial.png" alt="连招中触发 Double.SWT 易武变招，敌方杀气条归零破防">
+        </button>
+        <figcaption><strong>实机帧 · 连招易武（<code>Double.SWT</code>）与敌方破防：</strong>枪兵头顶金色杀气条已完全耗空进入 <code>CharacterState.Stand.Break</code>，主角同步完成唐横刀→双刀的原子切换。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-shachi">
+      <summary>PBZCombatGameplayEffects.cpp (L50–96 &amp; L204–231) · 杀气周期回复门控与双通道伤害结算</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AbilitySystem/Effects/PBZCombatGameplayEffects.cpp · L50–96</div>
+      <pre><code class="language-cpp">void UPBZShachiRegenExecCalc::Execute_Implementation(
+	const FGameplayEffectCustomExecutionParameters&amp; ExecutionParams,
+	FGameplayEffectCustomExecutionOutput&amp; OutExecutionOutput) const
+{
+	UAbilitySystemComponent* TargetASC = ExecutionParams.GetTargetAbilitySystemComponent();
+	if (!TargetASC) return;
+
+	FGameplayTagContainer TargetTags;
+	TargetASC-&gt;GetOwnedGameplayTags(TargetTags);
+
+	// 耗气 1.0s 冷却、防御架势、破防或死亡期间均暂停回复杀气
+	if (TargetTags.HasTagExact(PBZGameplayTags::CharacterState_Shachi_RegenBlocked)
+		|| TargetTags.HasTagExact(PBZGameplayTags::CharacterState_Stance_Guard)
+		|| TargetTags.HasTagExact(PBZGameplayTags::CharacterState_Stand_Break)
+		|| TargetTags.HasTagExact(PBZGameplayTags::CharacterState_Dead))
+	{
+		return;
+	}
+	// ...捕获 Shachi / ShachiMax / ShachiRegen (33.32/s)
+	const float DeltaShachi = FMath::Min(MaxShachi - CurrentShachi, RegenRate * PBZShachiRegenPeriodSec);
+	if (DeltaShachi &gt; KINDA_SMALL_NUMBER)
+	{
+		OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(
+			UPBZCombatAttributeSet::GetShachiAttribute(), EGameplayModOp::Additive, DeltaShachi));
+	}
+}</code></pre>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AbilitySystem/Effects/PBZCombatGameplayEffects.cpp · L204–231</div>
+      <pre><code class="language-cpp">const float BaseHealthDmg = FMath::Max(0.0f, Spec.GetSetByCallerMagnitude(PBZGameplayTags::Combat_SetByCaller_Damage_Health, false, 0.0f));
+const float BaseShachiDmg = FMath::Max(0.0f, Spec.GetSetByCallerMagnitude(PBZGameplayTags::Combat_SetByCaller_Damage_Shachi, false, 0.0f));
+
+// 平滑防御减伤：AttackPower=100, DefensePower=10 -&gt; 100/(100+10) ≈ 0.909x
+const float AttackScale = FMath::Max(0.0f, AttackPower / 100.0f);
+const float DefenseMitigation = 100.0f / (100.0f + FMath::Max(0.0f, DefensePower));
+const float FinalHealthDmg = (BaseHealthDmg &gt; 0.0f) ? FMath::Max(0.0f, BaseHealthDmg * AttackScale * DefenseMitigation) : 0.0f;
+
+const float EffectiveDefenceShachi = FMath::Max(0.1f, DefenceShachi);
+const float FinalShachiDmg = (BaseShachiDmg &gt; 0.0f) ? FMath::Max(0.0f, BaseShachiDmg * FMath::Max(0.0f, ImpactShachi) / EffectiveDefenceShachi) : 0.0f;</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 03 四阶段 Montage 状态机 ==================== -->
+  <section id="montage">
+    <div class="num"><span>03</span> 四阶段 Montage 通知状态机与连招防跳变方案</div>
+    <h2>把每一招拆成 4 条轨道，根治连招闪回、误转向与状态错乱</h2>
+    <p>
+      做动作连招最常见的五个噩梦是：前摇太长且节奏不对、连点轻击突然跳回第一段、招式衔接瞬间闪回一帧 Idle 待机、挥刀中途按住 <code>A/D</code> 把朝向扯歪、以及 <code>MotionWarping</code> 和转向窗互相打架。M2 用 <strong>四轨确定性通知模板</strong> + <strong>双层实例隔离机制</strong> 一次性把这五个问题全部根治。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 单个 Combat Montage 的 4 轨通知时间轴与实例隔离护栏</span>
+        <small>全部 5 类 UANS_PBZ* 均启用 NoMergeOnConcurrentPlay + MontageInstanceID 精确比对</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="Combat Montage 四轨通知时间轴与并发隔离图">
+          <!-- Timeline ruler -->
+          <rect x="16" y="16" width="968" height="214" rx="10" fill="#f8fafe" stroke="#d1dceb"/>
+          <text x="32" y="38" font-size="11.5" font-weight="700" fill="#142747">UAnimMontage 时间轴（多段剪裁与 1.2×~3.0× 分段倍速 FAnimSegment）</text>
+          <text x="968" y="38" text-anchor="end" font-size="11" fill="#4f607a" class="mono">BlendIn: 0.10–0.35s · BlendOut: 0.20–0.25s</text>
+
+          <!-- Track labels column -->
+          <text x="32" y="75" font-size="11" font-weight="700" fill="#8d490b">轨 0 · ActionPhase</text>
+          <text x="32" y="117" font-size="11" font-weight="700" fill="#2049b8">轨 1 · Warp &amp; Rot</text>
+          <text x="32" y="159" font-size="11" font-weight="700" fill="#b82925">轨 2 · MeleeBullet</text>
+          <text x="32" y="201" font-size="11" font-weight="700" fill="#056b5c">轨 3 · Endure/Grav</text>
+
+          <!-- Track 0 blocks -->
+          <rect x="172" y="54" width="140" height="32" rx="5" fill="#fff2d9" stroke="#e2c286" stroke-width="1.5"/>
+          <text x="242" y="74" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">Start (前摇/追身)</text>
+
+          <rect x="316" y="54" width="232" height="32" rx="5" fill="#ffe6b5" stroke="#c98f32" stroke-width="1.5"/>
+          <text x="432" y="74" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">Act (承诺挥刀期 · 0.22s 预输入)</text>
+
+          <rect x="552" y="54" width="218" height="32" rx="5" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.5"/>
+          <text x="661" y="74" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">Combo (连段派生 / SWT 窗)</text>
+
+          <rect x="774" y="54" width="194" height="32" rx="5" fill="#edf8f5" stroke="#056b5c" stroke-width="1.5"/>
+          <text x="871" y="74" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">Recovery (收刀 · 移动可取消)</text>
+
+          <!-- Track 1 blocks -->
+          <rect x="172" y="96" width="140" height="32" rx="5" fill="#dbe8ff" stroke="#2049b8"/>
+          <text x="242" y="116" text-anchor="middle" font-size="10.8" font-weight="700" fill="#163a97">SkewWarp (仅平移)</text>
+
+          <rect x="242" y="96" width="210" height="32" rx="5" fill="#eaf1ff" stroke="#547db8" fill-opacity="0.88"/>
+          <text x="347" y="116" text-anchor="middle" font-size="10.8" font-weight="700" fill="#2049b8">ANS_PBZRotationWindow (800°/s)</text>
+
+          <!-- Track 2 blocks -->
+          <rect x="328" y="138" width="62" height="32" rx="5" fill="#fdf0ef" stroke="#b82925" stroke-width="1.5"/>
+          <text x="359" y="158" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b82925">弹道 #1</text>
+
+          <rect x="404" y="138" width="62" height="32" rx="5" fill="#fdf0ef" stroke="#b82925" stroke-width="1.5"/>
+          <text x="435" y="158" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b82925">弹道 #2</text>
+
+          <rect x="480" y="138" width="62" height="32" rx="5" fill="#fdf0ef" stroke="#b82925" stroke-width="1.5"/>
+          <text x="511" y="158" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b82925">弹道 #N</text>
+
+          <text x="560" y="158" font-size="10.5" fill="#b82925">每段独立 SwingTokenId + PreHitLeadTime=0.24s（预埋 M3 拼刀）</text>
+
+          <!-- Track 3 blocks -->
+          <rect x="172" y="180" width="376" height="32" rx="5" fill="#f3f0ff" stroke="#7c5ce6"/>
+          <text x="360" y="200" text-anchor="middle" font-size="10.8" font-weight="700" fill="#5236b8">ANS_PBZEndureWindow（重击 Lv2 / 绝技 Lv3 霸体栈）</text>
+
+          <rect x="564" y="180" width="160" height="32" rx="5" fill="#e2f6f1" stroke="#056b5c"/>
+          <text x="644" y="200" text-anchor="middle" font-size="10.5" font-weight="700" fill="#056b5c">空中前摇 0.08× 悬停</text>
+
+          <rect x="730" y="180" width="238" height="32" rx="5" fill="#cdeee6" stroke="#056b5c"/>
+          <text x="849" y="200" text-anchor="middle" font-size="10.5" font-weight="700" fill="#056b5c">空中下砸 5.0× 重力 → 自动弹栈</text>
+
+          <!-- Bottom guardrails -->
+          <rect x="16" y="244" width="310" height="68" rx="8" fill="#eaf1ff" stroke="#9ab8ee"/>
+          <text x="32" y="266" font-size="11.5" font-weight="700" fill="#2049b8">护栏 1 · MoveInstanceId 递增</text>
+          <text x="32" y="285" font-size="10.5" fill="#4f607a">切段先递增 ID 再取消旧 GA；旧 GA 的</text>
+          <text x="32" y="301" font-size="10.5" fill="#4f607a">EndAbility 发现已被接管，绝不清共享状态</text>
+
+          <rect x="345" y="244" width="310" height="68" rx="8" fill="#edf8f5" stroke="#9dd2c5"/>
+          <text x="361" y="266" font-size="11.5" font-weight="700" fill="#056b5c">护栏 2 · MontageInstanceID 过滤</text>
+          <text x="361" y="285" font-size="10.5" fill="#4f607a">Recovery 同招重放时双实例短暂共存，</text>
+          <text x="361" y="301" font-size="10.5" fill="#4f607a">通过 EventReference 丢弃淡出旧实例通知</text>
+
+          <rect x="674" y="244" width="310" height="68" rx="8" fill="#fffaf0" stroke="#e2c286"/>
+          <text x="690" y="266" font-size="11.5" font-weight="700" fill="#8d490b">护栏 3 · bStopWhenAbilityEnds=false</text>
+          <text x="690" y="285" font-size="10.5" fill="#4f607a">连招接管时直接在 DefaultSlot 平滑交叉</text>
+          <text x="690" y="301" font-size="10.5" fill="#4f607a">叠化，仅被动打断时显式 CurrentMontageStop</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_montage_tang_a.png" alt="UE 5.8 Animation Montage 编辑器打开 AM_PBZ_Tang_A 展示多段剪裁与四轨通知时间轴">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_Tang_A</code>：</strong>顶部可见同一原始动画被切分为 4 段加速 <code>FAnimSegment</code>，下方 4 条通知轨依次排布 <code>ActionPhase</code>、<code>MotionWarp &amp; Rot</code>、<code>MeleeBullet</code> 与 <code>Endure</code>，视口同步预览 <code>PBZAttackTarget</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_montage_tang_unique.png" alt="UE 5.8 Animation Montage 编辑器打开 AM_PBZ_Tang_UniqueSkill 展示 12 段分弹道与 Endure Lv3">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_Tang_UniqueSkill</code>：</strong>轨 2 精准落点 12 个独立红标 <code>PBZ Melee Bullet</code> 弹道通知，轨 3 同步覆盖 <code>PBZ Endure Lv3</code> 紫色霸体区间。</figcaption>
+      </figure>
+    </div>
+
+    <h3>3.1 连招手感与转向控制解决的 5 项关键工程问题</h3>
+    <div class="card-grid cols-2">
+      <div class="card">
+        <small class="tag">FIX 01 · 多段变速剪裁</small>
+        <h4>切掉拖沓前摇，按段还原 1.2×~3.0× 节奏</h4>
+        <p>直接把整条动画 1 倍速放进 Montage 会导致起手发黏、相位错位。构建器把每条招式按配置文件切分为多段 <code>FAnimSegment</code>（精准指定 <code>AnimStartTime / AnimEndTime / AnimPlayRate</code>），让发力瞬间干脆利落。</p>
+      </div>
+      <div class="card teal">
+        <small class="tag">FIX 02 · 交叉叠化防闪回</small>
+        <h4><code>bStopWhenAbilityEnds = false</code> + <code>Start</code> 前置锁</h4>
+        <p>切段时若沿用默认的停止旧 Montage，角色会在下一段播放前闪回一帧 Idle。改为 <code>false</code> 后，新招直接在 <code>DefaultSlot</code> 按 <code>0.10~0.35s</code> 交叉叠化；同时在 <code>ReadyForActivation()</code> 前先置入 <code>Start</code> 相位，并禁止 <code>ANS_PBZActionPhase::NotifyEnd</code> 在连招在途时把相位误清回 <code>None</code>。</p>
+      </div>
+      <div class="card gold">
+        <small class="tag">FIX 03 · 挥刀中防误转向</small>
+        <h4>仅放行显式战斗旋转修饰器</h4>
+        <p>在 <code>UPBZCharacterMovementComponent</code> 开启 <code>bAllowPhysicsRotationDuringAnimRootMotion = true</code>，但在 <code>PhysicsRotation()</code> 内只对 <code>ANS_PBZRotationWindow</code>（800°/s）压入的显式战斗旋转修饰器放行。起手精准扭向目标，挥刀承诺期哪怕按住 <code>A/D</code> 也不会把刀挥偏。</p>
+      </div>
+      <div class="card accent">
+        <small class="tag">FIX 04–05 · 安全追身吸附</small>
+        <h4><code>bWarpRotation = false</code> + 60° 锥角 + 3 点崖边探针</h4>
+        <p>关闭 <code>SkewWarp</code> 的旋转变形（由 <code>ANS_PBZRotationWindow</code> 独占朝向控制，避免互相拉扯）；软锁下增加 <code>60°</code> 锥角与 <code>150 cm</code> 最小平移阈值，且对起点、中点、落点三次调用 <code>DetectUnsafeLedgeInDirection()</code>，确保高台边缘追身斩绝不冲下悬崖。</p>
+      </div>
+    </div>
+
+    <details class="source" id="src-montage">
+      <summary>PBZGameplayAbility_Melee.cpp (L94–211) &amp; ANS_PBZActionPhase.cpp (L98–149) · 交叉叠化、实例 ID 与安全追身</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AbilitySystem/Abilities/PBZGameplayAbility_Melee.cpp · L97–119 &amp; L187–210</div>
+      <pre><code class="language-cpp">// 先创建 Montage Task 再 CommitAbility，避免创建失败误扣杀气；
+// bStopWhenAbilityEnds=false 让连招 Move A -&gt; Move B 在 DefaultSlot 平滑交叉叠化
+ActiveMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+	this, NAME_None, ExecutedSpec.Montage, 1.0f, NAME_None,
+	/*bStopWhenAbilityEnds*/ false, 1.0f, 0.0f, /*bAllowInterruptAfterBlendOut*/ false);
+if (!ActiveMontageTask || !CommitAbility(Handle, ActorInfo, ActivationInfo))
+{
+	EndAbility(Handle, ActorInfo, ActivationInfo, false, true);
+	return;
+}
+// ...置入 Start 相位并启动播放，立即记录新的 MontageInstanceID 隔离同资产淡出实例
+CombatComp-&gt;SetActionPhase(EPBZActionPhase::Start, ExecutedSpec.ActionPriority, 0.0f);
+ActiveMontageTask-&gt;ReadyForActivation();
+if (AnimInst)
+{
+	if (const FAnimMontageInstance* NewInst = AnimInst-&gt;GetActiveInstanceForMontage(ExecutedSpec.Montage))
+	{
+		CombatComp-&gt;SetActiveMontageInstanceID(ClaimedMoveInstanceId, NewInst-&gt;GetInstanceID());
+	}
+}</code></pre>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/ANS_PBZActionPhase.cpp · L113–143</div>
+      <pre><code class="language-cpp">const float DesiredAdvance = FMath::Max(0.0f, Dist2D - EffectiveStopDist);
+const bool bShouldTranslate = Dist2D &gt;= MinSnapDistanceCm; // 150 cm 以内仅靠转向窗对准
+
+// 对起点、中点、目标落点三点做悬崖安全探测，防止高台边缘追身斩冲出崖边
+bool bLedgeUnsafe = false;
+if (PBZMove)
+{
+	FVector CliffNormal = FVector::ZeroVector;
+	const float BasePredictCm = FMath::Max(PBZMove-&gt;LedgeProtection.LedgePredictOffset, 49.0f);
+	const float ProbeExtras[3] = { 0.0f, FMath::Max(0.0f, DesiredAdvance * 0.5f - BasePredictCm), FMath::Max(0.0f, DesiredAdvance - BasePredictCm) };
+	for (float ProbeExtra : ProbeExtras)
+	{
+		if (PBZMove-&gt;DetectUnsafeLedgeInDirection(OwnerLoc, Dir2D, CliffNormal, ProbeExtra))
+		{
+			bLedgeUnsafe = true;
+			break;
+		}
+	}
+}
+if (bShouldTranslate &amp;&amp; !bLedgeUnsafe)
+{
+	const FVector WarpLoc(TargetLoc.X - Dir2D.X * EffectiveStopDist, TargetLoc.Y - Dir2D.Y * EffectiveStopDist, OwnerLoc.Z);
+	MW-&gt;AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, WarpLoc, Dir2D.Rotation());
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 04 子帧插值刀刃扫掠 ==================== -->
+  <section id="sweep">
+    <div class="num"><span>04</span> 子帧插值刀刃扫掠判定与 50 招式离线构建</div>
+    <h2>高速挥刀绝不漏判：4–8 步自适应位姿插值与单挥去重</h2>
+    <p>
+      在 30~60 FPS 下挥舞高速唐横刀或双刀时，刀尖相邻两帧的扇形位移经常超过 50 cm、夹角超过 40°。如果只在当前帧做一次静态碰撞检测，高速横斩就会直接“穿过”瘦小的敌人胶囊体造成吞判。<code>UPBZSweepTraceSubsystem</code> 作为 <code>UWorldSubsystem</code>（世界子系统），在 <code>UANS_PBZMeleeDeflectBullet</code> 窗口内记录每把可见进攻武器的上一帧世界变换，并按位移与旋转角动态细分 <strong>4~8 个子步</strong> 执行连续盒体扫掠。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>原理图 · 帧间自适应 4–8 子步插值扫掠（pbz.DrawMeleeSweeps 1 可视化原理）</span>
+        <small>位移每 25 cm 或旋转每 12° 递增一步 · 静止帧回退 Overlap · 按 SwingTokenId 单挥去重</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 286" role="img" aria-label="帧间自适应 4 到 8 子步刀刃插值扫掠原理图">
+          <defs>
+            <marker id="arr-sw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-swb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Blade Arc Visualization -->
+          <rect x="18" y="16" width="440" height="254" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
+          <text x="36" y="38" font-size="12" font-weight="700" fill="#142747">帧 t-1 → 帧 t 的刀刃扇形扫掠（俯视示意）</text>
+
+          <!-- Pivot point (Hero hand/shoulder) -->
+          <circle cx="104" cy="218" r="10" fill="#2049b8"/>
+          <text x="104" y="244" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">角色轴心</text>
+
+          <!-- Enemy capsule in the middle of the arc -->
+          <circle cx="290" cy="116" r="24" fill="#fff2d9" stroke="#8d490b" stroke-width="2" stroke-dasharray="4 3"/>
+          <text x="290" y="120" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">敌兵胶囊</text>
+
+          <!-- Interpolated swept boxes (substeps) -->
+          <g fill="rgba(184,41,37,0.12)" stroke="#b82925" stroke-width="1.4">
+            <rect x="122" y="182" width="126" height="18" rx="3" transform="rotate(-72 104 218)"/>
+            <rect x="122" y="182" width="126" height="18" rx="3" transform="rotate(-56 104 218)"/>
+            <rect x="122" y="182" width="126" height="18" rx="3" transform="rotate(-40 104 218)"/>
+            <rect x="122" y="182" width="126" height="18" rx="3" transform="rotate(-24 104 218)"/>
+            <rect x="122" y="182" width="126" height="18" rx="3" transform="rotate(-8 104 218)"/>
+          </g>
+          <!-- Start & End emphasis -->
+          <text x="148" y="76" font-size="10.8" font-weight="700" fill="#4f607a">帧 t-1 位姿 (PrevTransform)</text>
+          <text x="312" y="218" font-size="10.8" font-weight="700" fill="#b82925">帧 t 位姿 (CurrTransform)</text>
+          <path d="M180,90 A145,145 0 0,1 320,192" fill="none" stroke="#b82925" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-sw)"/>
+
+          <!-- Right: Step-by-step algorithm boxes -->
+          <rect x="484" y="16" width="498" height="254" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="502" y="38" font-size="12" font-weight="700" fill="#2049b8">UPBZSweepTraceSubsystem 执行步骤</text>
+
+          <rect x="502" y="52" width="462" height="44" rx="6" fill="#fff" stroke="#b9ccef"/>
+          <text x="516" y="70" font-size="11.2" font-weight="700" fill="#142747">① 计算自适应子步数 NumSubsteps ∈ [MinSubsteps(4), 8]</text>
+          <text x="516" y="87" font-size="10.5" fill="#4f607a" class="mono">Adaptive = max(ceil(TravelDist / 25cm), ceil(AngleDelta / 12°))</text>
+
+          <rect x="502" y="106" width="462" height="44" rx="6" fill="#fff" stroke="#b9ccef"/>
+          <text x="516" y="124" font-size="11.2" font-weight="700" fill="#142747">② 逐子步位置 Lerp + 四元数 Slerp 扫掠（ECC_Pawn）</text>
+          <text x="516" y="141" font-size="10.5" fill="#4f607a">有位移执行 SweepMultiByObjectType；起止重合 ≤0.5cm 回退 OverlapMulti</text>
+
+          <rect x="502" y="160" width="462" height="44" rx="6" fill="#fff" stroke="#b9ccef"/>
+          <text x="516" y="178" font-size="11.2" font-weight="700" fill="#142747">③ 过滤己方、无敌帧、死亡态与 SwingTokenId 单挥去重</text>
+          <text x="516" y="195" font-size="10.5" fill="#4f607a">跳过 Invulnerable / Dead；同一段弹道对同一目标仅结算一次</text>
+
+          <rect x="502" y="214" width="462" height="42" rx="6" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="516" y="232" font-size="11.2" font-weight="700" fill="#b82925">④ 回调 CombatComp-&gt;ApplyMeleeHitToTarget() 施加双通道 GE</text>
+          <text x="516" y="248" font-size="10.5" fill="#4f607a">广播 OnMeleeHitLanded（携带 BulletType 与 AttackDirectionTag 供 M3 拼刀复用）</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>双武器扫掠碰撞盒几何规格（配置于 <code>DA_Hun_Visuals</code>）<span>双刀连招左右两把独立追踪同步扫掠</span></caption>
+        <thead>
+          <tr><th>武器部件（<code>PartId</code>）</th><th>手持插槽 / 背挂插槽</th><th>盒体半尺寸 <code>AttackBoxExtent</code></th><th>局部偏移 <code>RelativeLocation</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>唐横刀</strong>（<code>TangBlade</code>）</td><td><code>weapon_r_Socket</code> ⇄ <code>Pt_TangBlade_Back_Socket</code></td><td class="numcol">(60.0, 8.0, 85.0) cm</td><td class="numcol">(0.0, 0.0, 86.176) cm</td></tr>
+          <tr><td><strong>双刀右刃</strong>（<code>DoubleBladeR</code>）</td><td><code>weapon_r_Socket</code> ⇄ <code>Pt_DoubleBlade_Back_R_Socket</code></td><td class="numcol">(40.0, 8.0, 76.929) cm</td><td class="numcol">(0.0, 1.745, 68.660) cm</td></tr>
+          <tr><td><strong>双刀左刃</strong>（<code>DoubleBladeL</code>）</td><td><code>weapon_l_Socket</code> ⇄ <code>Pt_DoubleBlade_Back_L_Socket</code></td><td class="numcol">(40.0, 8.0, 76.929) cm</td><td class="numcol">(0.0, 1.745, 68.660) cm</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="video-board" id="demo-sweeps">
+      <div class="video-head">
+        <b>实机 Debug 演示 02 · 4–8 子步刀刃扫掠、12 段绝技弹道与双刀双刃同步判定</b>
+        <span class="badge-debug">3D Debug ON: pbz.DrawMeleeSweeps 1 · HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m2_debug_sweep_tang.png">
+          <source src="media/m2_debug_melee_sweeps.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="11.07" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">11.07s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.3s · 唐横刀单刃 4–8 子步红框扇形扫掠</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.25" data-phase="0.25s · 唐横刀 A → AB → ABB 单刃扇形扫掠">0.25s 唐刀单刃扫掠</button>
+            <button type="button" data-sec="3.10" data-phase="3.1s · 唐横刀绝技 Tang.UniqueSkill 12 段分弹道高速连斩">3.1s 绝技 12 段弹道</button>
+            <button type="button" data-sec="6.40" data-phase="6.4s · 切双刀后左右双刃独立追踪同步扫掠">6.4s 双刀双刃扫掠</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        控制台开启 <code>pbz.DrawMeleeSweeps 1</code> 后，每个子步都会以 <code>0.12s</code> 留存的红色线框绘制实际扫掠体积。建议点击 <strong>0.25× 慢放</strong> 观察高速挥斩时红框如何连续铺满整条弧线而不留空隙。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_debug_sweep_tang.png" alt="开启 pbz.DrawMeleeSweeps 1 后唐横刀挥斩形成的连续红色多子步扫掠扇面">
+        </button>
+        <figcaption><strong>3D Debug · 唐横刀单刃扇面：</strong>一帧高速横斩被细分为多个连续红框贴合刀弧扫过目标，彻底消除高速挥刀穿模吞判。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_debug_sweep_double.png" alt="开启 pbz.DrawMeleeSweeps 1 后双刀左右两刃同时扫掠形成的双股红色判定体">
+        </button>
+        <figcaption><strong>3D Debug · 双刀双刃同步扫掠：</strong>左右两把双刀各自维护独立的 <code>PrevWorldBoxTransform</code>，交叉劈斩时形成立体双弧判定体积。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_visuals_blades.png" alt="UE 5.8 DataAsset 编辑器打开 DA_Hun_Visuals 展示武器攻击盒尺寸与局部偏移配置">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_Hun_Visuals</code>：</strong>筛选 <code>Attack</code> 可直接查看唐横刀与双刀左右刃的 <code>AttackBoxExtent</code> 与局部偏移，无需硬编码在动画通知里。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_moveset_tang.png" alt="UE 5.8 DataAsset 编辑器打开 DA_MoveSet_TangBlade 展示 12 类起手招式标签映射">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_MoveSet_TangBlade</code>：</strong>集中声明轻重起手、拔刀斩、疾跑斩、空中轻重/空中易武、地面易武与绝技 12 项起手入口及全部 24 条招式规格。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-sweep">
+      <summary>PBZSweepTraceSubsystem.cpp (L194–267) · 4–8 步自适应插值扫掠与单挥去重</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZSweepTraceSubsystem.cpp · L194–267</div>
+      <pre><code class="language-cpp">const FTransform CurrTransform = ComputeWorldBoxTransform(Track);
+const FTransform PrevTransform = Track.bHasPrevTransform ? Track.PrevWorldBoxTransform : CurrTransform;
+
+const float TravelDist = FVector::Dist(PrevTransform.GetLocation(), CurrTransform.GetLocation());
+const float AngleDeltaDeg = FMath::RadiansToDegrees(PrevTransform.GetRotation().AngularDistance(CurrTransform.GetRotation()));
+const int32 AdaptiveSteps = FMath::Max(FMath::CeilToInt(TravelDist / 25.0f), FMath::CeilToInt(AngleDeltaDeg / 12.0f));
+const int32 NumSubsteps = FMath::Clamp(AdaptiveSteps, Session.MinSubsteps, 8);
+
+const FCollisionShape BoxShape = FCollisionShape::MakeBox(Track.BoxExtent);
+for (int32 StepIdx = 0; StepIdx &lt; NumSubsteps; ++StepIdx)
+{
+	const float Alpha0 = static_cast&lt;float&gt;(StepIdx) / static_cast&lt;float&gt;(NumSubsteps);
+	const float Alpha1 = static_cast&lt;float&gt;(StepIdx + 1) / static_cast&lt;float&gt;(NumSubsteps);
+	const FVector Pos0 = FMath::Lerp(PrevTransform.GetLocation(), CurrTransform.GetLocation(), Alpha0);
+	const FVector Pos1 = FMath::Lerp(PrevTransform.GetLocation(), CurrTransform.GetLocation(), Alpha1);
+	const FQuat Rot1 = FQuat::Slerp(PrevTransform.GetRotation(), CurrTransform.GetRotation(), Alpha1).GetNormalized();
+
+	TArray&lt;FHitResult&gt; HitResults;
+	if (!Pos0.Equals(Pos1, 0.5f))
+		World-&gt;SweepMultiByObjectType(HitResults, Pos0, Pos1, Rot1, ObjParams, BoxShape, QueryParams);
+	else
+		/* 静止帧回退 OverlapMultiByObjectType */;
+
+	if (bDebugDraw)
+		DrawDebugBox(World, Pos1, Track.BoxExtent, Rot1, FColor::Red, false, 0.12f, 0, 1.5f);
+
+	for (const FHitResult&amp; Hit : HitResults)
+	{
+		AActor* Victim = Hit.GetActor();
+		if (!Victim || Victim == Attacker || Session.AlreadyHitActors.Contains(Victim)) continue;
+		if (!AttackerChar-&gt;IsHostileTo(Victim)) continue;
+		if (const APBZCharacterBase* VictimChar = Cast&lt;APBZCharacterBase&gt;(Victim))
+		{
+			if (VictimChar-&gt;HasStateTag(PBZGameplayTags::CharacterState_Combat_Invulnerable)
+				|| VictimChar-&gt;HasStateTag(PBZGameplayTags::CharacterState_Dead)) continue;
+		}
+		Session.AlreadyHitActors.Add(Victim); // 单段弹道仅命中一次
+		CombatComp-&gt;ApplyMeleeHitToTarget(Victim, Hit, Session.BulletType, Session.AttackDirectionTag, ...);
+	}
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 05 双武器连招、高优打断与空中下砸 ==================== -->
+  <section id="combos">
+    <div class="num"><span>05</span> 双武器 50 招式派生、高优打断与空中重力下砸</div>
+    <h2>一套状态路由打通地面 5/6 连、轻重交叉、易武变招与空中下砸</h2>
+    <p>
+      在 M1 建立的 <code>UPBZInputBufferComponent</code> 上，M2 把常规起手（<code>ActionsBucket</code>）、连段派生（<code>CombosBucket</code>）与高优打断（<code>InterruptLowerBucket</code>）三组规则全部接入真实近战状态机：连段中提前按下的攻击/切武拥有 <code>0.22s</code> 预输入窗口，不吞键；而在 <code>Start / Act / Combo</code> 任意时刻按下闪避（优先级 P10）或防御架势（P8/P9），都会按优先级瞬间抢占当前低优攻击（P2~P6），实现“想停就能停、想闪立刻闪”的响应速度。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 四阶段输入抢占优先级与空中 0.08×→5.0× 重力下砸流转</span>
+        <small>UPBZInputBufferComponent + UPBZCombatComponent + UANS_PBZGravityWindow</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 314" role="img" aria-label="四阶段输入路由优先级与空中重力下砸状态流转图">
+          <defs>
+            <marker id="arr-cb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-cr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-ct" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Priority & Phase Preemption -->
+          <rect x="18" y="16" width="468" height="282" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="36" y="40" font-size="12" font-weight="700" fill="#2049b8">动作阶段与优先级抢占矩阵</text>
+
+          <rect x="36" y="56" width="432" height="52" rx="7" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+          <text x="50" y="77" font-size="11.5" font-weight="700" fill="#b82925">高优打断（InterruptLower · 任意阶段可抢占）</text>
+          <text x="50" y="96" font-size="10.8" fill="#4f607a">P10 闪避（0.25s 无敌 + 0.35s 追击窗） · P9 精防 · P8 架势 &gt; P2~P6 攻击</text>
+
+          <rect x="36" y="120" width="432" height="52" rx="7" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.5"/>
+          <text x="50" y="141" font-size="11.5" font-weight="700" fill="#2049b8">连段派生（Combos · 仅 Combo 窗响应 / Start·Act 缓存 0.22s）</text>
+          <text x="50" y="160" font-size="10.8" fill="#4f607a">查 ActiveMoveSpec.ComboTransitions：轻重交叉 / 绝技 P5 / 易武 SWT P6</text>
+
+          <rect x="36" y="184" width="432" height="52" rx="7" fill="#edf8f5" stroke="#056b5c" stroke-width="1.5"/>
+          <text x="50" y="205" font-size="11.5" font-weight="700" fill="#056b5c">常规起手（Actions · None / Recovery 阶段响应）</text>
+          <text x="50" y="224" font-size="10.8" fill="#4f607a">自动按姿态解析：空中 → 收刀拔刀斩 → 疾跑/闪避后追击斩 → 常规起手</text>
+
+          <rect x="36" y="248" width="432" height="36" rx="6" fill="#fff" stroke="#9db0ca"/>
+          <text x="252" y="270" text-anchor="middle" font-size="10.8" font-weight="600" fill="#142747">Recovery 收刀尾帧轻推 WASD (≥0.15) 或跳跃/下蹲立即取消后摇</text>
+
+          <!-- Right: Aerial Gravity Plunge Flow -->
+          <rect x="514" y="16" width="468" height="282" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="532" y="40" font-size="12" font-weight="700" fill="#056b5c">空中轻重击与空中易武：0.08× 悬停 → 5.0× 下砸流转</text>
+
+          <rect x="536" y="58" width="424" height="44" rx="7" fill="#fff" stroke="#9dd2c5"/>
+          <text x="748" y="76" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">① 滞空起手：Air.A (0气·限1次) / Air.B (50气) / Air.SWT (0气)</text>
+          <text x="748" y="93" text-anchor="middle" font-size="10.5" fill="#4f607a">安全抬升 Velocity.Z ≥ 120 cm/s；Air.A 授予 CharacterState.AirState.AirAtk1</text>
+
+          <rect x="536" y="118" width="424" height="44" rx="7" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="748" y="136" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b">② 前摇悬停窗口：UANS_PBZGravityWindow (0.08×)</text>
+          <text x="748" y="153" text-anchor="middle" font-size="10.5" fill="#5e401c">压入重力修饰器栈，钳制垂直速度形成凌空蓄势感</text>
+
+          <rect x="536" y="178" width="424" height="44" rx="7" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="748" y="196" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">③ 下砸骤降窗口：UANS_PBZGravityWindow (5.0×)</text>
+          <text x="748" y="213" text-anchor="middle" font-size="10.5" fill="#4f607a">赋予高速下坠初速直劈地面，结束后安全弹栈恢复 1.45× 基础重力</text>
+
+          <rect x="536" y="238" width="424" height="44" rx="7" fill="#eaf1ff" stroke="#2049b8"/>
+          <text x="748" y="256" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">④ 落地清除 AirAtk1 并解锁地面派生</text>
+          <text x="748" y="273" text-anchor="middle" font-size="10.5" fill="#4f607a">Air.A / Air.SWT → AA / AB　·　Air.B → BB（未落地前拒绝触发地面派生）</text>
+
+          <line x1="748" y1="102" x2="748" y2="116" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-ct)"/>
+          <line x1="748" y1="162" x2="748" y2="176" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-cr)"/>
+          <line x1="748" y1="222" x2="748" y2="236" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-cb)"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Interactive M2 Combo & Shachi Simulator -->
+    <div class="board" id="combo-sim">
+      <div class="figurehead">
+        <span>交互模拟 · CodePBZ M2 双武器 50 招式派生与杀气经济模拟器</span>
+        <small>基于 DA_MoveSet_TangBlade (24 招) 与 DA_MoveSet_DoubleBlade (26 招) 真实状态转移表</small>
+      </div>
+      <div class="sim-box">
+        <div class="sim-controls">
+          <div class="sim-group" role="group" aria-label="切换武器姿态">
+            <button type="button" class="sim-att" data-att="TangBlade" aria-pressed="true">唐横刀（24 招）</button>
+            <button type="button" class="sim-att" data-att="DoubleBlade" aria-pressed="false">双刀（26 招）</button>
+            <button type="button" class="sim-att" data-att="Unarmed" aria-pressed="false">收刀背挂（拔刀斩）</button>
+          </div>
+          <div class="sim-group" role="group" aria-label="切换起手上下文">
+            <button type="button" class="sim-ctx" data-ctx="Ground" aria-pressed="true">地面常规</button>
+            <button type="button" class="sim-ctx" data-ctx="Dash" aria-pressed="false">疾跑 / 闪避后 0.35s</button>
+            <button type="button" class="sim-ctx" data-ctx="Air" aria-pressed="false">空中滞空</button>
+          </div>
+        </div>
+        <div class="sim-controls">
+          <button type="button" class="pill-btn sim-act" data-act="L">轻击 <kbd>LMB</kbd></button>
+          <button type="button" class="pill-btn sim-act" data-act="H">重击 <kbd>F</kbd></button>
+          <button type="button" class="pill-btn sim-act" data-act="SWT">易武切刀 <kbd>1</kbd></button>
+          <button type="button" class="pill-btn sim-act" data-act="Q">武学绝技 <kbd>Q</kbd></button>
+          <button type="button" class="pill-btn sim-act" data-act="DODGE">P10 闪避打断 <kbd>Shift</kbd></button>
+          <button type="button" class="pill-btn sim-act" data-act="RESET">重置连段 &amp; 回满杀气</button>
+        </div>
+        <div class="sim-output">
+          <div>
+            <b class="db" id="m2SimMove">待命（点击上方按键开始出招）</b>
+            <div class="meta" id="m2SimDesc">当前可尝试：收刀态按轻击出拔刀斩，连招中按 1 瞬切双刀易武，或连续重击观察杀气不足拦截。</div>
+            <div class="meta" id="m2SimChain" style="margin-top:8px;font-family:var(--mono);color:#2049b8;">连招轨迹：—</div>
+          </div>
+          <div style="display:grid;gap:8px;align-content:start;">
+            <div class="sim-pills" id="m2SimBadges"></div>
+            <div style="font-size:13.5px;color:#405572;" id="m2SimNext">可用后续派生：轻击 / 重击 / 易武 / 绝技</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-air">
+      <div class="video-head">
+        <b>实机 Debug 演示 03 · P10 闪避打断重击、0.35s 追击斩与 0.08×→5.0× 空中下砸</b>
+        <span class="badge-debug">3D Debug ON: pbz.DrawMeleeSweeps 1 · HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m2_air_plunge.png">
+          <source src="media/m2_demo_air_dodge_interrupt.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="8.73" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">8.73s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.5s · Tang.B 重击承诺期被 P10 侧闪瞬间打断并接 A_Dash</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.45" data-phase="0.45s · Act 期 P10 闪避瞬间取消重击并触发 0.35s 追击斩">0.45s 闪避打断与追击</button>
+            <button type="button" data-sec="2.60" data-phase="2.6s · Tang.Air.A（0.08× 悬停 → 5.0× 下砸）落地衔接 AA">2.6s 空中轻击下砸</button>
+            <button type="button" data-sec="5.00" data-phase="5.0s · Tang.Air.B 消耗 50 杀气下砸，落地衔接 BB">5.0s 空中重击下砸</button>
+            <button type="button" data-sec="7.00" data-phase="7.0s · Double.Air.SWT 空中易武切换双刀下砸衔接地面 AA">7.0s 空中易武变招</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        <code>LeftShift</code> 对齐“即按即闪”手感：按下瞬间激活持续型 <code>UPBZGameplayAbility_Dodge</code>（优先级 P10）抢占重击（P3）并赋予 <code>0.25s</code> 无敌帧；滞空攻击时可清晰观察 <code>0.08×</code> 蓄势悬停后以 <code>5.0×</code> 重力直劈地面的打击节奏。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_dodge_interrupt.png" alt="重击挥刀中途被 P10 右侧闪避高优先级打断的实机帧">
+        </button>
+        <figcaption><strong>实机帧 · <code>Act</code> 期 P10 闪避抢占：</strong>重击起手后立刻侧闪取消，同时打开 <code>0.35s</code> <code>PostDodge</code> 窗口以便衔接 <code>A_Dash / B_Dash</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_air_plunge.png" alt="空中 0.08x 悬停后切换 5.0x 重力加速下砸劈向敌兵的实机帧">
+        </button>
+        <figcaption><strong>实机帧 · 空中 5.0× 重力下砸：</strong><code>UANS_PBZGravityWindow</code> 压栈接管重力倍率，落地瞬间自动清除 <code>AirAtk1</code> 并解锁地面二段派生。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_montage_air_b.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_Tang_Air_B 展示 0.08x 悬停与 5.00x 下砸重力轨道">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_Tang_Air_B</code>：</strong>轨 3 清晰可见青色 <code>PBZ Gravity 0.08x</code>（前摇悬停）紧接 <code>PBZ Gravity 5.00x</code>（骤降下砸）与 <code>PBZ Endure Lv2</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_input_doubleblade.png" alt="UE 5.8 DataAsset 编辑器打开 DA_InputBinding_DoubleBlade 展示三组输入路由规则">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_InputBinding_DoubleBlade</code>：</strong>与唐横刀对称维护常规起手（10 项）、连段派生（6 项）与高优打断（4 项）三组规则。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-combos">
+      <summary>PBZCombatComponent.cpp (L290–369) &amp; ANS_PBZGravityWindow.cpp (L43–60) · 上下文起手解析与空中重力栈</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZCombatComponent.cpp · L290–367</div>
+      <pre><code class="language-cpp">const bool bIsSheathedOrUnarmed = OwnerChar-&gt;HasStateTag(PBZGameplayTags::CharacterState_Combat_Sheathed)
+	|| OwnerChar-&gt;GetEquippedAttitudeTag().MatchesTagExact(PBZGameplayTags::CharacterState_Attitude_Unarmed);
+const bool bIsAirborne = PBZMove &amp;&amp; PBZMove-&gt;IsFalling();
+const bool bIsDashContext = bIsSprintingMove || IsInPostDodgeWindow(); // 疾跑或闪避后 0.35s 追击窗
+
+if (InputTag.MatchesTagExact(PBZGameplayTags::Input_Action_LightAttack))
+{
+	if (bIsAirborne)
+	{
+		if (OwnerChar-&gt;HasStateTag(PBZGameplayTags::CharacterState_AirState_AirAtk1))
+			return FGameplayTag(); // 单次跳跃仅限触发一次空中轻击，落地 Landed() 清除
+		if (MoveSet-&gt;AirLightMoveTag.IsValid()) return MoveSet-&gt;AirLightMoveTag;
+	}
+	if (bIsSheathedOrUnarmed &amp;&amp; MoveSet-&gt;LightDrawMoveTag.IsValid()) return MoveSet-&gt;LightDrawMoveTag;
+	if (bIsDashContext &amp;&amp; MoveSet-&gt;DashLightMoveTag.IsValid()) return MoveSet-&gt;DashLightMoveTag;
+	return MoveSet-&gt;LightOpenerMoveTag;
+}
+if (InputTag.MatchesTagExact(PBZGameplayTags::Input_Action_WeaponSwitch))
+{
+	const FGameplayTag TargetAttitude = ResolveTargetAttitudeForSwitch(OwnerChar);
+	if (const UPBZWeaponMoveSetDataAsset* TargetSet = FindMoveSet(TargetAttitude))
+	{
+		if (bIsAirborne) return TargetSet-&gt;AirSwitchAttackMoveTag;
+		if (bIsDashContext &amp;&amp; TargetSet-&gt;DashSwitchAttackMoveTag.IsValid()) return TargetSet-&gt;DashSwitchAttackMoveTag;
+		return TargetSet-&gt;SwitchAttackMoveTag;
+	}
+}</code></pre>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/ANS_PBZGravityWindow.cpp · L43–60</div>
+      <pre><code class="language-cpp">if (UPBZCharacterMovementComponent* PBZMove = Char-&gt;GetPBZMovementComponent())
+{
+	PBZMove-&gt;PushGravityScaleModifier(PBZNames::AttackGravityModifier, GravityScaleOverride, ModifierPriority);
+	if (PBZMove-&gt;IsFalling())
+	{
+		if (GravityScaleOverride &lt;= HoverGravityThreshold)
+			PBZMove-&gt;Velocity.Z = FMath::Clamp(PBZMove-&gt;Velocity.Z, 0.0f, HoverMaxUpwardVelocityZ); // 0.08x 凌空悬停
+		else if (GravityScaleOverride &gt;= PlungeGravityThreshold)
+			PBZMove-&gt;Velocity.Z = FMath::Min(PBZMove-&gt;Velocity.Z, PlungeMinDownwardVelocityZ);     // 5.0x 骤降下砸
+	}
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 06 背挂收拔刀与纯 C++ 布料长发物理 ==================== -->
+  <section id="cloth">
+    <div class="num"><span>06</span> 背挂收拔刀与 20 链纯 C++ Verlet / PBD 布料长发物理</div>
+    <h2>武侠意境的临门一脚：刀挂背后、衣袂随风，且绝不穿模与抽搐</h2>
+    <p>
+      在高速劈斩、疾跑折返与凌空下砸时，硬邦邦的斗篷与长发会让动作表现瞬间失色；而常规物理资产在高速根运动传送或大幅挥刀时又极易发生炸飞或穿透腿部。M2 在 <code>FPBZAnimInstanceProxy</code> 末端挂载了完全由纯 C++ 编写的第五阶段动画节点 <strong><code>FAnimNode_PBZClothDynamics</code></strong>，并配套升级 <code>UPBZEquipmentComponent</code> 支持武器在手部与背面刀鞘插槽间按动作时序精确换挂。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 动画管线末端 20 链 Verlet / PBD 布料长发求解器与背挂装备切换</span>
+        <small>20 链 · 64 模拟骨骼 · 17 个身体与背鞘胶囊体碰撞 · 零拉伸误差 · 4.0 cm 贴地保护</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 310" role="img" aria-label="20 链纯 C++ Verlet PBD 布料长发物理求解与背挂装备架构图">
+          <defs>
+            <marker id="arr-cl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-clb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+          </defs>
+
+          <!-- Top: Anim Pipeline Integration -->
+          <rect x="16" y="14" width="968" height="62" rx="9" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="34" y="34" font-size="11" font-weight="700" fill="#2049b8">FPBZAnimInstanceProxy 动画求值顺序（M2 扩展至 5 阶段）</text>
+          <rect x="34" y="42" width="150" height="24" rx="5" fill="#fff" stroke="#b9ccef"/>
+          <text x="109" y="58" text-anchor="middle" font-size="10.5" fill="#142747">① BlendStack 6层</text>
+          <rect x="206" y="42" width="142" height="24" rx="5" fill="#fff" stroke="#b9ccef"/>
+          <text x="277" y="58" text-anchor="middle" font-size="10.5" fill="#142747">② PoseHistory 4帧</text>
+          <rect x="370" y="42" width="166" height="24" rx="5" fill="#fff" stroke="#b9ccef"/>
+          <text x="453" y="58" text-anchor="middle" font-size="10.5" fill="#142747">③ UpperBody 分层收拔</text>
+          <rect x="558" y="42" width="158" height="24" rx="5" fill="#fff" stroke="#b9ccef"/>
+          <text x="637" y="58" text-anchor="middle" font-size="10.5" fill="#142747">④ DefaultSlot 战斗招式</text>
+          <rect x="738" y="42" width="230" height="24" rx="5" fill="#056b5c"/>
+          <text x="853" y="58" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">⑤ FAnimNode_PBZClothDynamics</text>
+          <line x1="184" y1="54" x2="204" y2="54" stroke="#2049b8" stroke-width="1.5" marker-end="url(#arr-clb)"/>
+          <line x1="348" y1="54" x2="368" y2="54" stroke="#2049b8" stroke-width="1.5" marker-end="url(#arr-clb)"/>
+          <line x1="536" y1="54" x2="556" y2="54" stroke="#2049b8" stroke-width="1.5" marker-end="url(#arr-clb)"/>
+          <line x1="716" y1="54" x2="736" y2="54" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-cl)"/>
+
+          <!-- Bottom Left: Verlet + 3x PBD Loop -->
+          <rect x="16" y="94" width="600" height="202" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="34" y="116" font-size="12" font-weight="700" fill="#056b5c">每帧组件空间 Verlet 积分 + 3 次 PBD 约束迭代（按需 2 子步）</text>
+
+          <rect x="34" y="130" width="268" height="72" rx="7" fill="#fff" stroke="#9dd2c5"/>
+          <text x="48" y="150" font-size="11.2" font-weight="700" fill="#142747">1. 惯性传递与 Verlet 积分</text>
+          <text x="48" y="168" font-size="10.4" fill="#4f607a">• 阻尼 + 单步最大位移 18cm 钳制</text>
+          <text x="48" y="183" font-size="10.4" fill="#4f607a">• 姿态回复弹簧（根稳梢柔）</text>
+          <text x="48" y="196" font-size="10.4" fill="#4f607a">• 多频正弦微风 + 速度耦合拖尾/升力</text>
+
+          <rect x="328" y="130" width="272" height="150" rx="7" fill="#fff" stroke="#056b5c" stroke-width="1.5"/>
+          <text x="342" y="150" font-size="11.2" font-weight="700" fill="#056b5c">2. 3 次 PBD 位置约束迭代</text>
+          <text x="342" y="170" font-size="10.5" fill="#142747">(a) 17 胶囊体排斥（含初始姿态安全余量）</text>
+          <text x="342" y="190" font-size="10.5" fill="#142747">(b) 相对父骨与全局双层锥角限制</text>
+          <text x="342" y="210" font-size="10.5" fill="#142747">(c) 刚性骨长投影（实测 0.00 cm 拉伸）</text>
+          <text x="342" y="230" font-size="10.5" fill="#142747">(d) 地面 Z ≥ 4.0 cm 保长水平滑动</text>
+          <text x="342" y="254" font-size="10.4" fill="#4f607a">最后将新骨节向量旋转回写组件空间姿态</text>
+          <text x="342" y="270" font-size="10.2" fill="#056b5c">→ Hun_Hair 通过 LeaderPose 自动同步</text>
+
+          <rect x="34" y="214" width="268" height="66" rx="7" fill="#fffaf0" stroke="#e2c286"/>
+          <text x="48" y="234" font-size="11" font-weight="700" fill="#8d490b">防炸飞安全机制</text>
+          <text x="48" y="252" font-size="10.4" fill="#5e401c">• 单帧瞬移 &gt;150 cm 自动重置至参考姿态</text>
+          <text x="48" y="268" font-size="10.4" fill="#5e401c">• 帧率 &lt;45fps 自动拆为 2 子步防失稳</text>
+
+          <line x1="302" y1="166" x2="326" y2="166" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-cl)"/>
+
+          <!-- Bottom Right: Back-Holster Equipment -->
+          <rect x="636" y="94" width="348" height="202" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="654" y="116" font-size="12" font-weight="700" fill="#8d490b">UPBZEquipmentComponent 背挂收拔</text>
+
+          <rect x="654" y="130" width="312" height="68" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="668" y="150" font-size="11.2" font-weight="700" fill="#142747">手部 ↔ 背面刀鞘双插槽定时换挂</text>
+          <text x="668" y="168" font-size="10.5" fill="#4f607a">静止收拔播全身，跑动收拔走 UpperBody 分层；</text>
+          <text x="668" y="185" font-size="10.5" fill="#4f607a">定时精准在手摸刀柄瞬间切换 Primary / Unarmed 插槽</text>
+
+          <rect x="654" y="210" width="312" height="70" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="668" y="230" font-size="11.2" font-weight="700" fill="#8d490b">战斗打断立即结算挂点</text>
+          <text x="668" y="248" font-size="10.5" fill="#4f607a">收刀中途突然攻击或举架势时，自动调用</text>
+          <text x="668" y="265" font-size="10.5" fill="#4f607a" class="mono">CommitPendingSocketTransition()</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>主角 20 条布料与长发模拟链及 17 个胶囊体碰撞分组（<code>DA_ClothConfig_Hun</code>）<span>8/8 自动化验证全通 · 零拉伸 · 零 NaN</span></caption>
+        <thead>
+          <tr><th>分组</th><th>链数 / 模拟骨骼</th><th>阻尼 / 刚度 / 锥角限制</th><th>碰撞通道掩码</th><th>实测峰值摆角（待机 → 疾跑 → 挥刀）</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Cloak（斗篷）</strong></td><td class="numcol">1 链 · 5 骨</td><td class="numcol">0.11 / 0.055 / 52°</td><td>躯干 + 双腿 + 左臂 + 背鞘</td><td class="numcol">6.0° → 90.2° → <strong>143.8°</strong></td></tr>
+          <tr><td><strong>Skirt（衣摆下裾）</strong></td><td class="numcol">7 链 · 22 骨</td><td class="numcol">0.12–0.13 / 0.075–0.085 / 42°–45°</td><td>双腿 + 躯干</td><td class="numcol">4.7° → 88.2° → <strong>101.5°</strong></td></tr>
+          <tr><td><strong>Ribbons（前飘带）</strong></td><td class="numcol">2 链 · 8 骨</td><td class="numcol">0.10 / 0.060 / 46°</td><td>双腿 + 躯干</td><td class="numcol">4.9° → <strong>92.0°</strong></td></tr>
+          <tr><td><strong>Sleeves（宽袖）</strong></td><td class="numcol">5 链 · 14 骨</td><td class="numcol">0.14 / 0.110 / 38°</td><td>对应左右臂 + 躯干</td><td class="numcol">7.5° → <strong>79.8°</strong></td></tr>
+          <tr><td><strong>Armor（左臂甲片）</strong></td><td class="numcol">1 链 · 1 骨</td><td class="numcol">0.22 / 0.280 / 14°</td><td>左臂</td><td class="numcol">受限重甲微摆</td></tr>
+          <tr><td><strong>Hair（四束长发）</strong></td><td class="numcol">4 链 · 14 骨</td><td class="numcol">0.12–0.16 / 0.14–0.22 / 24°–38°</td><td>头颈 + 躯干 + 背鞘</td><td class="numcol">8.1° → <strong>79.8°</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="video-board" id="demo-cloth">
+      <div class="video-head">
+        <b>实机 Debug 演示 04 · 背挂收拔刀与 20 链 Verlet/PBD 布料长发物理</b>
+        <span class="badge-debug">3D Debug ON: pbz.Cloth.DebugDraw 1 · HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m2_debug_cloth_holster.png">
+          <source src="media/m2_debug_cloth_holster.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="11.37" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">11.37s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.5s · 静止收刀背挂，绿色背鞘胶囊与青色布料链清晰可见</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.60" data-phase="0.6s · 静止收刀背挂与 17 个绿色身体/刀鞘碰撞胶囊体">0.6s 背挂收刀</button>
+            <button type="button" data-sec="4.20" data-phase="4.2s · 750 cm/s 疾跑折返：斗篷与长发 90°+ 惯性翻飞">4.2s 疾跑折返</button>
+            <button type="button" data-sec="6.10" data-phase="6.1s · 跑动中 UpperBody 分层拔刀，下半身步态不断">6.1s 跑动拔刀</button>
+            <button type="button" data-sec="8.20" data-phase="8.2s · 高速连斩与易武：斗篷 140°+ 挥甩且不穿腿">8.2s 连斩衣袂飞扬</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        开启 <code>pbz.Cloth.DebugDraw 1</code> 后：<strong>青色线段</strong>为 Verlet 实时模拟的 20 条布料与长发骨骼链，<strong>黄色线段</strong>为原始动画参考姿态，<strong>绿色胶囊体</strong>为 17 个身体与背面刀鞘（<code>Pt_TangBladeScabbard_Back</code>）碰撞体。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_debug_cloth_holster.png" alt="开启 pbz.Cloth.DebugDraw 1 展示主角反手收刀背挂时的绿色背鞘胶囊体与青黄布料骨骼链">
+        </button>
+        <figcaption><strong>3D Debug · 反手归鞘与背鞘碰撞体：</strong>唐横刀挂回背部插槽时，绿色长条背鞘胶囊体阻止斗篷与后长发穿透刀鞘。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m2_debug_cloth_sprint.png" alt="疾跑 180 度急停折返时青色模拟链大幅偏离黄色参考姿态的 3D Debug 截图">
+        </button>
+        <figcaption><strong>3D Debug · 疾跑折返翻飞：</strong>青色模拟链在惯性与速度耦合风力作用下大幅向后拉展，与黄色原始动画姿态形成鲜明层次，同时被绿色腿部胶囊安全托住。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_cloth_config.png" alt="UE 5.8 DataAsset 编辑器打开 DA_ClothConfig_Hun 展示全局重力、微风、速度抖动与 20 链配置">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_ClothConfig_Hun</code>：</strong>集中配置 20 条模拟链（可见 <code>Cloak</code> 的 <code>Damping 0.11</code>、<code>Pose Stiffness 0.055</code>、<code>Limit Angle 52°</code> 与 <code>Torso | Legs | Left Arm | BackScabbard</code> 碰撞掩码）及 17 个胶囊体。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m2_moveset_double.png" alt="UE 5.8 DataAsset 编辑器打开 DA_MoveSet_DoubleBlade 展示 26 条双刀招式数组">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_MoveSet_DoubleBlade</code>：</strong>双刀全量 26 条招式数据（每条含 14 项成员），与唐横刀 24 招共同构成 50 招 M2 战斗库。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-cloth">
+      <summary>PBZAnimNode_PBZClothDynamics.cpp (L451–554) · Verlet 积分与 3 次 PBD 碰撞/锥角/骨长/地面约束</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/PBZAnimNode_PBZClothDynamics.cpp · L451–554</div>
+      <pre><code class="language-cpp">// 1. Verlet 速度积分 + 姿态回复弹簧 + 重力 + 多频环境风 + 速度耦合拖尾翻飞
+for (int32 i = 1; i &lt; N; ++i)
+{
+	const float DepthAlpha = static_cast&lt;float&gt;(i) / static_cast&lt;float&gt;(N - 1);
+	FVector Vel = (Chain.LocationCS[i] - Chain.PrevLocationCS[i]) * (1.0f - StepDamp);
+	if (const float VelLen = static_cast&lt;float&gt;(Vel.Size()); VelLen &gt; MaxStepDisp)
+		Vel *= (MaxStepDisp / VelLen);
+	Chain.PrevLocationCS[i] = Chain.LocationCS[i];
+	Chain.LocationCS[i] += Vel;
+
+	const float EffStiff = FMath::Lerp(Chain.Config.PoseStiffness, Chain.Config.PoseStiffness * Chain.Config.TipStiffnessScale, DepthAlpha);
+	Chain.LocationCS[i] += (PoseLocCS[i] - Chain.LocationCS[i]) * (1.0f - FMath::Pow(1.0f - EffStiff, Exponent));
+	// ...叠加重力 GravityCS、环境风与速度拖尾/侧向抖动加速度 AccelCS
+	Chain.LocationCS[i] += AccelCS * SubDtSq;
+}
+
+// 2. 3 次 PBD 位置约束迭代：胶囊体排斥 -&gt; 双层锥角限制 -&gt; 刚性骨长投影 -&gt; 4.0cm 地面滑动
+for (int32 Iter = 0; Iter &lt; ConstraintIters; ++Iter)
+{
+	Chain.LocationCS[0] = PoseLocCS[0];
+	FQuat ParentDeltaQuat = FQuat::Identity;
+	for (int32 i = 1; i &lt; N; ++i)
+	{
+		// (a) 胶囊体碰撞（按初始姿态安全余量防止贴肉骨骼起跳）
+		// (b) 相对父骨旋转方向与全局参考方向双层锥角钳制
+		const FVector RefDir = (i == 1) ? OrigDirsCS[i] : ParentDeltaQuat.RotateVector(OrigDirsCS[i]);
+		FVector ClampedDir = ClampDirectionToCone(Chain.LocationCS[i] - Chain.LocationCS[i - 1], RefDir, LimitAngleRad);
+		ClampedDir = ClampDirectionToCone(ClampedDir, OrigDirsCS[i], MaxGlobalAngleRad);
+		// (c) 刚性骨长投影（零拉伸）
+		Chain.LocationCS[i] = Chain.LocationCS[i - 1] + ClampedDir * Chain.RestLengths[i];
+		// (d) 地面 FloorZMargin=4.0cm 限位，保持骨长水平滑开
+	}
+}</code></pre>
+    </details>
+
+    <div class="callout" style="margin-top:26px;">
+      <b>下一篇预告（M3）：</b>M2 已经在全部 149 个弹道通知上预埋了 <code>PreHitLeadTime = 0.24s</code> 预判窗口与 8 向攻击方位标签（<code>Deflect.Direction.*</code>）。接下来的 M3 将在此基础上落地 <strong>预判式拼刀系统</strong>、<strong>8 向精准弹反与 60° FOV 拼刀特写</strong>，以及<strong>鬼步绕背</strong>，敬请期待！
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ 图解教程系列 · M2（战斗框架、杀气机制与双武器连招）· UE 5.8</span>
+  <span style="display:flex;gap:18px;">
+    <a href="../m1/">← 上一篇：M1 武侠 3C 教程</a>
+    <a href="../">返回教程系列总览</a>
+  </span>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="章节与代码搜索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节、插件名、CVar、招式或 C++ 源码关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="../shared/tutorial.js"></script>
+<script>
+(() => {
+  const sim = document.getElementById('combo-sim');
+  if (!sim) return;
+
+  const MOVES = {
+    'Tang.A_Draw':     { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀轻拔刀斩',     next: { L: 'Tang.AA', H: 'Tang.AB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.B_Draw':     { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀重拔刀斩',     next: { H: 'Tang.BB', SWT: 'Double.SWT' } },
+    'Tang.A':          { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀轻击一段',     next: { L: 'Tang.AA', H: 'Tang.AB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.AA':         { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀轻击二段',     next: { L: 'Tang.AAA', H: 'Tang.AAB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.AAA':        { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀轻击三段',     next: { L: 'Tang.AAAA', H: 'Tang.AAAB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.AAAA':       { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀轻击四段',     next: { L: 'Tang.AAAAA', H: 'Tang.AAAB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.AAAAA':      { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀轻击五段终结', next: { SWT: 'Double.SWT' } },
+    'Tang.B':          { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀重击一段',     next: { H: 'Tang.BB', SWT: 'Double.SWT' } },
+    'Tang.BB':         { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀重击二段',     next: { H: 'Tang.BBB', SWT: 'Double.SWT' } },
+    'Tang.BBB':        { w: 'TangBlade',   cost: 100, endure: 2, prio: 3, label: '唐刀重击终结',     next: { SWT: 'Double.SWT' } },
+    'Tang.AB':         { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀轻重派生 AB',  next: { H: 'Tang.ABB', SWT: 'Double.SWT' } },
+    'Tang.ABB':        { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀轻重派生 ABB', next: { SWT: 'Double.SWT' } },
+    'Tang.AAB':        { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀轻重派生 AAB', next: { H: 'Tang.AABB', SWT: 'Double.SWT' } },
+    'Tang.AABB':       { w: 'TangBlade',   cost: 100, endure: 2, prio: 3, label: '唐刀轻重终结 AABB',next: { SWT: 'Double.SWT' } },
+    'Tang.AAAB':       { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀轻重派生 AAAB',next: { H: 'Tang.AAABB', SWT: 'Double.SWT' } },
+    'Tang.AAABB':      { w: 'TangBlade',   cost: 100, endure: 2, prio: 3, label: '唐刀轻重终结 AAABB',next: { SWT: 'Double.SWT' } },
+    'Tang.A_Dash':     { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, label: '唐刀疾跑/闪避轻斩',next: { L: 'Tang.AA', H: 'Tang.AB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.B_Dash':     { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, label: '唐刀疾跑/闪避重斩',next: { H: 'Tang.BB', SWT: 'Double.SWT' } },
+    'Tang.SWT':        { w: 'TangBlade',   cost: 0,   endure: 2, prio: 6, label: '唐刀轴向易武斩',   next: { L: 'Tang.AA', H: 'Tang.AB', SWT: 'Double.SWT', Q: 'Tang.Unique' } },
+    'Tang.SWT_Dash':   { w: 'TangBlade',   cost: 0,   endure: 2, prio: 6, label: '唐刀冲刺易武斩',   next: { L: 'Tang.AA', H: 'Tang.AB', Q: 'Tang.Unique' } },
+    'Tang.Air.A':      { w: 'TangBlade',   cost: 0,   endure: 1, prio: 2, air: true, airAtk1: true, label: '唐刀空中轻击下砸（0.08×→5.0×）', next: { L: 'Tang.AA', H: 'Tang.AB', SWT: 'Double.SWT' } },
+    'Tang.Air.B':      { w: 'TangBlade',   cost: 50,  endure: 2, prio: 3, air: true, label: '唐刀空中重击下砸（0.08×→5.0×）', next: { H: 'Tang.BB', SWT: 'Double.SWT' } },
+    'Tang.Air.SWT':    { w: 'TangBlade',   cost: 0,   endure: 2, prio: 6, air: true, label: '唐刀空中易武下砸', next: { L: 'Tang.AA', H: 'Tang.AB', SWT: 'Double.SWT' } },
+    'Tang.Unique':     { w: 'TangBlade',   cost: 50,  endure: 3, prio: 5, label: '唐刀武学绝技（12 段弹道）', next: { SWT: 'Double.SWT' } },
+
+    'Double.A_Draw':   { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻拔刀斩',     next: { L: 'Double.AA', H: 'Double.AB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.B_Draw':   { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀重拔刀斩',     next: { H: 'Double.BB', SWT: 'Tang.SWT' } },
+    'Double.A':        { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻击一段',     next: { L: 'Double.AA', H: 'Double.AB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.AA':       { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻击二段',     next: { L: 'Double.AAA', H: 'Double.AAB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.AAA':      { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻击三段',     next: { L: 'Double.AAAA', H: 'Double.AAAB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.AAAA':     { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻击四段',     next: { L: 'Double.AAAAA', H: 'Double.AAAB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.AAAAA':    { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻击五段',     next: { L: 'Double.AAAAAA', H: 'Double.AAAB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.AAAAAA':   { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀轻击六段终结', next: { SWT: 'Tang.SWT' } },
+    'Double.B':        { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀重击一段',     next: { H: 'Double.BB', SWT: 'Tang.SWT' } },
+    'Double.BB':       { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀重击二段',     next: { H: 'Double.BBB', SWT: 'Tang.SWT' } },
+    'Double.BBB':      { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀重击三段',     next: { H: 'Double.BBBB', SWT: 'Tang.SWT' } },
+    'Double.BBBB':     { w: 'DoubleBlade', cost: 100, endure: 2, prio: 3, label: '双刀重击四段终结', next: { SWT: 'Tang.SWT' } },
+    'Double.AB':       { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀轻重派生 AB',  next: { H: 'Double.ABB', SWT: 'Tang.SWT' } },
+    'Double.ABB':      { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀轻重派生 ABB', next: { SWT: 'Tang.SWT' } },
+    'Double.AAB':      { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀轻重派生 AAB', next: { H: 'Double.AABB', SWT: 'Tang.SWT' } },
+    'Double.AABB':     { w: 'DoubleBlade', cost: 100, endure: 2, prio: 3, label: '双刀轻重终结 AABB',next: { SWT: 'Tang.SWT' } },
+    'Double.AAAB':     { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀轻重派生 AAAB',next: { H: 'Double.AAABB', SWT: 'Tang.SWT' } },
+    'Double.AAABB':    { w: 'DoubleBlade', cost: 100, endure: 2, prio: 3, label: '双刀轻重连斩（7 段弹道）', next: { H: 'Double.AAABBB', SWT: 'Tang.SWT' } },
+    'Double.AAABBB':   { w: 'DoubleBlade', cost: 100, endure: 2, prio: 3, label: '双刀轻重六段终结', next: { SWT: 'Tang.SWT' } },
+    'Double.A_Dash':   { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, label: '双刀疾跑/闪避轻斩',next: { L: 'Double.AA', H: 'Double.AB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.B_Dash':   { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, label: '双刀疾跑/闪避重斩',next: { H: 'Double.BB', SWT: 'Tang.SWT' } },
+    'Double.SWT':      { w: 'DoubleBlade', cost: 0,   endure: 2, prio: 6, label: '双刀轴向易武斩',   next: { L: 'Double.AA', H: 'Double.AB', SWT: 'Tang.SWT', Q: 'Double.Unique' } },
+    'Double.Air.A':    { w: 'DoubleBlade', cost: 0,   endure: 1, prio: 2, air: true, airAtk1: true, label: '双刀空中轻击下砸（0.08×→5.0×）', next: { L: 'Double.AA', H: 'Double.AB', SWT: 'Tang.SWT' } },
+    'Double.Air.B':    { w: 'DoubleBlade', cost: 50,  endure: 2, prio: 3, air: true, label: '双刀空中重击下砸（0.08×→5.0×）', next: { H: 'Double.BB', SWT: 'Tang.SWT' } },
+    'Double.Air.SWT':  { w: 'DoubleBlade', cost: 0,   endure: 2, prio: 6, air: true, label: '双刀空中易武下砸', next: { L: 'Double.AA', H: 'Double.AB', SWT: 'Tang.SWT' } },
+    'Double.Unique':   { w: 'DoubleBlade', cost: 50,  endure: 3, prio: 5, label: '双刀武学绝技',     next: { SWT: 'Tang.SWT' } },
+  };
+
+  let state = { att: 'TangBlade', lastArmed: 'TangBlade', ctx: 'Ground', shachi: 400, curMove: null, airAtk1: false, chain: [] };
+
+  const syncButtons = () => {
+    for (const b of sim.querySelectorAll('.sim-att')) b.setAttribute('aria-pressed', String(b.dataset.att === state.att));
+    for (const b of sim.querySelectorAll('.sim-ctx')) b.setAttribute('aria-pressed', String(b.dataset.ctx === state.ctx));
+  };
+
+  const render = (note) => {
+    syncButtons();
+    const moveObj = state.curMove ? MOVES[state.curMove] : null;
+    document.getElementById('m2SimMove').textContent = state.curMove ? `Combat.Move.${state.curMove}` : '待命（None / Recovery）';
+    document.getElementById('m2SimDesc').textContent = note || (moveObj ? `${moveObj.label}（已进入 Combo 派生窗）` : '点击上方动作键体验双武器 50 招式状态转移与杀气消耗。');
+    document.getElementById('m2SimChain').textContent = '连招轨迹：' + (state.chain.length ? state.chain.join(' → ') : '—');
+    const shachiBadgeCls = state.shachi < 50 ? 'accent' : state.shachi < 150 ? 'gold' : 'teal';
+    document.getElementById('m2SimBadges').innerHTML =
+      `<span class="badge ${shachiBadgeCls}">杀气 ${state.shachi} / 400</span>` +
+      `<span class="badge">姿态 ${state.att}</span>` +
+      (moveObj ? `<span class="badge gold">霸体 Lv${moveObj.endure} · P${moveObj.prio}</span>` : '') +
+      (state.airAtk1 ? `<span class="badge accent">AirAtk1 已触发</span>` : '');
+    if (moveObj) {
+      const nextList = Object.entries(moveObj.next).map(([k, v]) => `${k}→${v}`).join(' · ');
+      document.getElementById('m2SimNext').textContent = nextList ? `Combo 窗可派生：${nextList}` : '本招已达终结段，可按 1 易武或推摇杆取消后摇。';
+    } else {
+      document.getElementById('m2SimNext').textContent = '当前处于起手态，按任意招式键将按姿态与上下文自动解析起手。';
+    }
+  };
+
+  const resolveOpener = (act) => {
+    const baseW = state.att === 'Unarmed' ? state.lastArmed : state.att;
+    const prefix = baseW === 'TangBlade' ? 'Tang' : 'Double';
+    const other = baseW === 'TangBlade' ? 'Double' : 'Tang';
+    if (act === 'SWT') {
+      if (state.ctx === 'Air') return `${other}.Air.SWT`;
+      if (state.ctx === 'Dash' && other === 'Tang') return 'Tang.SWT_Dash';
+      return `${other}.SWT`;
+    }
+    if (act === 'Q') return `${prefix}.Unique`;
+    if (state.ctx === 'Air') {
+      if (act === 'L') return state.airAtk1 ? null : `${prefix}.Air.A`;
+      if (act === 'H') return `${prefix}.Air.B`;
+    }
+    if (state.att === 'Unarmed') return act === 'L' ? `${prefix}.A_Draw` : `${prefix}.B_Draw`;
+    if (state.ctx === 'Dash') return act === 'L' ? `${prefix}.A_Dash` : `${prefix}.B_Dash`;
+    return act === 'L' ? `${prefix}.A` : `${prefix}.B`;
+  };
+
+  const triggerAction = (act) => {
+    if (act === 'RESET') {
+      state.shachi = 400;
+      state.curMove = null;
+      state.airAtk1 = false;
+      state.chain = [];
+      state.ctx = 'Ground';
+      render('已重置连段并回满 400 杀气（落地自动清除 AirAtk1 标签）。');
+      return;
+    }
+    if (act === 'DODGE') {
+      const prev = state.curMove;
+      state.curMove = null;
+      state.ctx = 'Dash';
+      state.chain.push('Dodge(P10)');
+      render(prev
+        ? `高优先级 P10 闪避成功打断 Combat.Move.${prev}！授予 0.25s 无敌帧并进入 0.35s 追击窗口（上下文已切至 Dash）。`
+        : '触发即按即闪（0.25s 无敌帧），已自动打开 0.35s PostDodge 追击窗口，现在按轻/重击将派生 A_Dash / B_Dash。');
+      return;
+    }
+
+    let nextId = null;
+    if (state.curMove && MOVES[state.curMove].next[act]) {
+      nextId = MOVES[state.curMove].next[act];
+    } else {
+      nextId = resolveOpener(act);
+    }
+
+    if (!nextId) {
+      render('拦截：本次跳跃已触发过一次空中轻击（CharacterState.AirState.AirAtk1），须落地后才能再次使用 Air.A，或改按 F 消耗 50 杀气出 Air.B / 按 1 空中易武。');
+      return;
+    }
+
+    const spec = MOVES[nextId];
+    if (state.shachi < spec.cost) {
+      render(`GAS 拦截：Combat.Move.${nextId} 需要消耗 ${spec.cost} 杀气，当前剩余 ${state.shachi}，CheckCost() 拒绝出招且不打断当前状态！`);
+      return;
+    }
+
+    state.shachi -= spec.cost;
+    state.att = spec.w;
+    state.lastArmed = spec.w;
+    if (spec.air) {
+      if (spec.airAtk1) state.airAtk1 = true;
+      state.ctx = 'Ground'; // Plunge lands onto ground to unlock follow-ups
+    } else if (state.ctx === 'Dash') {
+      state.ctx = 'Ground';
+    }
+    state.curMove = nextId;
+    state.chain.push(nextId);
+    if (state.chain.length > 7) state.chain.shift();
+
+    const extra = spec.air
+      ? '（0.08× 悬停 → 5.0× 下砸已落地，现可按轻/重击直接派生地面连段！）'
+      : (spec.cost > 0 ? `（扣除 ${spec.cost} 杀气并触发 1.0s RegenBlocked 冷却）` : '');
+    render(`${spec.label}${extra}`);
+  };
+
+  for (const b of sim.querySelectorAll('.sim-att')) {
+    b.addEventListener('click', () => {
+      state.att = b.dataset.att;
+      if (state.att !== 'Unarmed') state.lastArmed = state.att;
+      state.curMove = null;
+      render(`已切换至 ${state.att} 姿态并回到起手待命态。`);
+    });
+  }
+  for (const b of sim.querySelectorAll('.sim-ctx')) {
+    b.addEventListener('click', () => {
+      state.ctx = b.dataset.ctx;
+      if (state.ctx !== 'Air') state.airAtk1 = false;
+      state.curMove = null;
+      render(`已切换起手环境为 ${state.ctx}。`);
+    });
+  }
+  for (const b of sim.querySelectorAll('.sim-act')) {
+    b.addEventListener('click', () => triggerAction(b.dataset.act));
+  }
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # CodePBZ 图解教程系列（UE 5.8）
 
-**[在线交互阅读（GitHub Pages）](https://evankashiwa.github.io/codepbz-tutorial/)** · **[M1：基础框架与武侠 3C 核心实现](https://evankashiwa.github.io/codepbz-tutorial/m1/)** · **[B站 M1 视频教程](https://www.bilibili.com/video/BV1YkULzzEby/)**
+**[在线交互阅读（GitHub Pages）](https://evankashiwa.github.io/codepbz-tutorial/)** · **[M1：基础框架与武侠 3C](https://evankashiwa.github.io/codepbz-tutorial/m1/)** · **[M2：战斗框架、杀气机制与双武器连招](https://evankashiwa.github.io/codepbz-tutorial/m2/)** · **[B站 M1 视频教程](https://www.bilibili.com/video/BV1YkULzzEby/)**
 
 本仓库存放基于 **Unreal Engine 5.8** 复刻《影之刃零》（`ProjectPBZ`）核心玩法与战斗系统的**系列图解教程**。所有里程碑教程遵循同一套结构规范、可视化设计、UE 编辑器配置实拍与 3D Debug 演示标准（详见 [`TUTORIAL_SPEC.md`](TUTORIAL_SPEC.md)）。
 
@@ -11,7 +11,7 @@
 | 里程碑 | 专题标题 | 核心覆盖内容 | 状态 | 在线入口 |
 | :--- | :--- | :--- | :---: | :--- |
 | **M0 + M1** | 基础框架与武侠 3C 核心实现 | 引擎插件总览、ADR-03 根运动与防模型偏移方案、高速转向移动曲线、7 种优先级朝向模式、双球体软碰撞、三射线防坠落、18 组 Motion Matching（动作匹配）库 + Chooser 路由、分级预输入缓冲、5 曲线软锁与 Tag 优先级相机栈（含 3C：角色/操控/相机全套解析） | **已发布** | [进入 M1 图解](https://evankashiwa.github.io/codepbz-tutorial/m1/) · [B站视频](https://www.bilibili.com/video/BV1YkULzzEby/) |
-| **M2** | 战斗框架、杀气机制与双武器连招 | GAS 杀气消耗与回复机制、四阶段 Montage 通知状态机、子帧插值双刃攻击判定、双武器 49 招式派生与易武 | 规划中 | — |
+| **M2** | 战斗框架、杀气机制与双武器连招 | GAS 杀气消耗与双通道伤害结算、四阶段 Montage 通知状态机、4–8 子步插值双刃攻击判定、双武器 50 招式（149 弹道）派生与易武、空中 0.08×→5.0× 重力下砸、背挂收拔与 20 链纯 C++ Verlet/PBD 布料长发物理 | **已发布** | [进入 M2 图解](https://evankashiwa.github.io/codepbz-tutorial/m2/) |
 | **M3** | 预判式拼刀、弹反与鬼步绕背 | `240ms` 预判窗口拼刀框架、8 向精准弹反判定与 `60° FOV` 拼刀特写 | 规划中 | — |
 | **M4** | 顿帧、破防硬直与双人同步处决 | `ContextualAnimation` + `MotionWarping` 多通道坡度对齐处决 | 规划中 | — |
 | **M5** | 敌我共用基类的枪兵 AI 与群战协同 | `GameplayStateTree` + `SmartObjects` + `TensionMeter` 进攻令牌动态调度 | 规划中 | — |
