@@ -52,6 +52,7 @@
         <a href="m2/#demo-sweeps">刀刃扫掠 3D Debug</a>
         <a href="m2/#combo-sim">50 招式模拟器</a>
         <a href="m2/#cloth">20 链 Verlet 布料物理</a>
+        <a href="m2/#locomotion-3c">M2 3C 深化优化</a>
       </div>
     </div>
     <div>
@@ -89,7 +90,7 @@
         </div>
         <h3 style="margin:4px 0;">M2：GAS 杀气机制、四阶段 Montage 与双武器连招</h3>
         <p style="font-size:15px;color:#405572;">
-          完整拆解基于 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）构建的 <code>PBZCombatAttributeSet</code> 杀气消耗与回复机制、<code>Start/Act/Combo/Recovery</code> 四阶段 <strong>Montage</strong>（动画蒙太奇）状态机、4–8 子步插值双刃攻击判定（开启 <code>pbz.DrawMeleeSweeps 1</code> 录屏）、双武器 50 招式与 149 段弹道离线构建、空中 <code>0.08×→5.0×</code> 重力下砸，以及 20 链纯 C++ Verlet/PBD 布料长发物理（含 4 段实机/3D Debug 视频、10 张 UE 编辑器实拍与 50 招式交互模拟器）。
+          完整拆解基于 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）构建的 <code>PBZCombatAttributeSet</code> 杀气消耗与回复机制、<code>Start/Act/Combo/Recovery</code> 四阶段 <strong>Montage</strong>（动画蒙太奇）状态机、帧间 4–8 段双刃补检扫掠（开启 <code>pbz.DrawMeleeSweeps 1</code> 录屏）、双武器 50 招式与 149 个独立命中判定段离线构建、空中 <code>0.08×→5.0×</code> 重力下砸、20 链纯 C++ Verlet/PBD 布料长发物理，以及 M2 同步推进的 <strong>AnimationWarping / 距离匹配急停 / 跑动拔刀</strong> 3C 优化（含 5 段实机/3D Debug 视频、12 张 UE 编辑器实拍与 50 招式交互模拟器）。
         </p>
         <a class="hub-cta" href="m2/">打开 M2 完整图解教程 →</a>
       </article>

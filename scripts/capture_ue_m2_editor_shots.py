@@ -23,6 +23,7 @@ SRCCOPY = 0x00CC0020
 SW_RESTORE = 9
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_WHEEL = 0x0800
 KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_KEYUP = 0x0002
 
@@ -96,15 +97,32 @@ def send_unicode_text(text: str):
         user32.SendInput(1, ctypes.byref(up), ctypes.sizeof(INPUT))
 
 
-def click_window_pos(hwnd: int, rel_x: int, rel_y: int):
+def click_window_pos(hwnd: int, rel_x: int, rel_y: int, shift: bool = False):
     rect = wintypes.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(rect))
     user32.keybd_event(0x12, 0, 0, 0)
     user32.keybd_event(0x12, 0, KEYEVENTF_KEYUP, 0)
     user32.SetForegroundWindow(hwnd)
     user32.SetCursorPos(rect.left + rel_x, rect.top + rel_y)
+    if shift:
+        user32.keybd_event(0x10, 0, 0, 0)
     user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
     user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    if shift:
+        user32.keybd_event(0x10, 0, KEYEVENTF_KEYUP, 0)
+
+
+def scroll_window_pos(hwnd: int, rel_x: int, rel_y: int, delta: int):
+    rect = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    user32.SetForegroundWindow(hwnd)
+    user32.SetCursorPos(rect.left + rel_x, rect.top + rel_y)
+    user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, 0)
+
+
+def send_vk(vk_code: int):
+    user32.keybd_event(vk_code, 0, 0, 0)
+    user32.keybd_event(vk_code, 0, KEYEVENTF_KEYUP, 0)
 
 
 def write_png_from_bgra(path: Path, width: int, height: int, bgra_bytes: bytes):
@@ -297,7 +315,16 @@ class M2EditorScreenshotRunner:
                 "delay": 3.4,
                 "hint": "AM_PBZ_Tang_Air_B",
                 "fn": lambda: self.open_asset("/Game/PBZ/Animation/Montages/TangBlade/AM_PBZ_Tang_Air_B"),
-                "ui": [],
+                "ui": [
+                    # Pause playback and jump to frame 0 so hero is upright in full frame
+                    ("click", 574, 902, 0.25),
+                    ("click", 495, 902, 0.25),
+                    # Click 3D preview viewport, press F to frame full skeleton, then scroll back cleanly
+                    ("click", 820, 320, 0.25),
+                    ("vk", 0x46, 0.35),
+                    ("wheel", 820, 320, -480, 0.25),
+                    ("wheel", 820, 320, -480, 0.45),
+                ],
             },
             {
                 "name": "ue_m2_moveset_tang.png",
@@ -352,6 +379,27 @@ class M2EditorScreenshotRunner:
                 "hint": "Project Settings",
                 "fn": self.open_project_settings,
                 "ui": [],
+            },
+            {
+                "name": "ue_m2_3c_locomotion_animset.png",
+                "delay": 2.8,
+                "hint": "DA_Hun_LocomotionAnimSet",
+                "fn": lambda: self.open_asset("/Game/PBZ/Animation/Locomotion/DA_Hun_LocomotionAnimSet"),
+                "ui": [
+                    ("click", 120, 152, 0.30),
+                    ("type", "Locomotion", 0.70),
+                ],
+            },
+            {
+                "name": "ue_m2_3c_input_deadzone.png",
+                "delay": 2.8,
+                "hint": "IMC_PBZ_Default",
+                "fn": lambda: self.open_asset("/Game/PBZ/Input/IMC_PBZ_Default"),
+                "ui": [
+                    ("click", 120, 152, 0.30),
+                    ("type", "Dead", 0.70),
+                    ("shift_click", 42, 299, 0.45),
+                ],
             },
         ]
 
@@ -431,10 +479,19 @@ class M2EditorScreenshotRunner:
                 if self.ui_queue:
                     act = self.ui_queue.pop(0)
                     if act[0] == "click":
-                        click_window_pos(self.active_hwnd, act[1], act[2])
+                        click_window_pos(self.active_hwnd, act[1], act[2], False)
+                        self.wait_until = now + act[3]
+                    elif act[0] == "shift_click":
+                        click_window_pos(self.active_hwnd, act[1], act[2], True)
                         self.wait_until = now + act[3]
                     elif act[0] == "type":
                         send_unicode_text(act[1])
+                        self.wait_until = now + act[2]
+                    elif act[0] == "wheel":
+                        scroll_window_pos(self.active_hwnd, act[1], act[2], act[3])
+                        self.wait_until = now + act[4]
+                    elif act[0] == "vk":
+                        send_vk(act[1])
                         self.wait_until = now + act[2]
                 if not self.ui_queue:
                     self.phase = "capture"

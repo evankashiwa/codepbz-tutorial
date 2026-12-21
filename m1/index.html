@@ -231,7 +231,7 @@
         </thead>
         <tbody>
           <tr><td><code>ArenaMainFloor</code></td><td class="numcol">70m × 70m, Z = 0</td><td>780 cm/s 疾跑、180° 折返急停、三种持武姿态切换与空手潜行下蹲测试区</td></tr>
-          <tr><td><code>LedgeTestElevatedPlatform</code> &amp; <code>Ramp</code></td><td class="numcol">(-1400, 0), 顶面 +260 cm</td><td>21° 上台斜坡 + 超出 140 cm 落差阈值的悬崖，验证全速冲刺与 Root Motion 闪避钳制</td></tr>
+          <tr><td><code>LedgeTestElevatedPlatform</code> &amp; <code>Ramp</code></td><td class="numcol">(-1400, 0), 顶面 +260 cm</td><td>21° 上台斜坡 + 超出 140 cm 落差阈值的悬崖，验证全速冲刺与 Root Motion 闪避防坠落拦截</td></tr>
           <tr><td><code>PBZHeroStart</code></td><td class="numcol">(-180, 0, 96), Yaw 0°</td><td>开局朝向 <strong>Yaw</strong>（水平偏航角）0° 直面三名敌兵，形成软锁切换与 <code>Combat.Group</code> 群战构图</td></tr>
           <tr><td><code>SpearMan_Patrol_Center</code></td><td class="numcol">(640, 0, 98)</td><td><code>LinearPatrol</code>（半跨度 320 cm），验证 <code>PlayRate</code> 与真实根位移 1:1 步幅同步</td></tr>
           <tr><td><code>SpearMan_Orbit_FlankLeft</code></td><td class="numcol">(860, -420, 98)</td><td><code>OrbitCircle</code>（半径 250 cm）+ <code>AI.Threat.Attacking</code> 标签脉冲，测试群战威胁权重</td></tr>
@@ -695,10 +695,10 @@
       <div class="card">
         <small class="tag">SOFT COLLISION · 贴身不卡死</small>
         <h4><code>pelvis (42 cm)</code> + <code>spine_03 (46 cm)</code> 双球体排斥</h4>
-        <p>每帧扫描半径 180 cm 内的 <code>ECC_Pawn</code>（角色碰撞通道），依据双方骨盆与胸椎采样球穿透比例和 <code>PushLevel / AntiPushLevel</code> 计算柔性侧向排斥速度（上限 <code>400 cm/s</code>），再经过一次边缘防坠落钳制，防止被小怪挤下高台。</p>
+        <p>每帧扫描半径 180 cm 内的 <code>ECC_Pawn</code>（角色碰撞通道），依据双方骨盆与胸椎采样球穿透比例和 <code>PushLevel / AntiPushLevel</code> 计算柔性侧向排斥速度（上限 <code>400 cm/s</code>），再经过一次边缘防坠落拦截，防止被小怪挤下高台。</p>
       </div>
       <div class="card accent">
-        <small class="tag">LEDGE PROTECTION · 双入口钳制</small>
+        <small class="tag">LEDGE PROTECTION · 双入口防坠落</small>
         <h4><code>0° / ±28°</code> 三射线动态前瞻探测</h4>
         <p>同时挂载在常规跑动 <code>CalcVelocity</code> 与闪避 <code>ConstrainAnimRootMotionVelocity</code> 上。前瞻距离随速度动态伸长（<code>65 + clamp(Speed * 0.10, 0, 110) cm</code>），检测落差超过 <code>140 cm</code> 或坡度大于 <code>50°</code> 时，只剥离外推法向分量、保留沿台边切向滑动。</p>
       </div>
@@ -713,7 +713,7 @@
       </figure>
       <figure class="ue">
         <button type="button" class="photo">
-          <img src="media/shot_debug_ledge_rays.png" alt="开启 pbz.DrawLedgeDebug 1 后在 +260cm 高台冲刺触发边缘防坠落射线与速度钳制的 3D Debug 截图">
+          <img src="media/shot_debug_ledge_rays.png" alt="开启 pbz.DrawLedgeDebug 1 后在 +260cm 高台冲刺触发边缘防坠落射线与速度限位的 3D Debug 截图">
         </button>
         <figcaption><strong>3D Debug · 高台防坠落（<code>pbz.DrawLedgeDebug 1</code>）：</strong>绿线为命中安全台面的射线，红线为探空悬崖射线，青色箭头为推回台内的安全法线，红色箭头为被剥离的外推速度。</figcaption>
       </figure>
@@ -745,7 +745,7 @@
             <button type="button" data-sec="0.40" data-phase="0.4s · 贴近枪兵双球体碰撞">0.4s 软碰撞接触</button>
             <button type="button" data-sec="2.80" data-phase="2.8s · 连续侧向柔性排斥">2.8s 侧向排斥矢量</button>
             <button type="button" data-sec="6.10" data-phase="6.1s · +260 cm 高台全速冲向悬崖">6.1s 高台冲刺</button>
-            <button type="button" data-sec="7.70" data-phase="7.7s · Root Motion 闪避被红线探测并稳稳钳制">7.7s 闪避防坠落钳制</button>
+            <button type="button" data-sec="7.70" data-phase="7.7s · Root Motion 闪避被红线探测并稳稳拦在台边">7.7s 闪避防坠落拦截</button>
           </div>
         </div>
       </div>
@@ -785,7 +785,7 @@ GroundFriction = EffectiveGroundFriction;
 MaxAcceleration = EffectiveMaxAcceleration;
 RotationRate.Yaw = EffectiveYawRotationRate;
 
-// 3. 扇形 3 射线边缘防坠落检测与速度切向钳制
+// 3. 扇形 3 射线边缘防坠落检测与速度切向限位
 const float FanAngles[3] = { 0.0f, -LedgeProtection.LedgeFanHalfAngleDeg, LedgeProtection.LedgeFanHalfAngleDeg };
 for (float AngleDeg : FanAngles)
 {
@@ -1511,7 +1511,7 @@ const float DesiredNearYawOffset = CurrentBlendedSettings.NearTargetYawOffsetDeg
     </details>
 
     <div class="callout" style="margin-top:26px;">
-      <b>下一篇（已发布 · M2）：</b>在 M1 这套稳定的 3C 架构之上，M2 落地了 <strong>GAS 杀气（Shachi）消耗与双通道伤害结算</strong>、<strong>Start/Act/Combo/Recovery 四阶段 Montage 状态通知</strong>、<strong>4–8 子步插值双刃攻击判定（开启 <code>pbz.DrawMeleeSweeps 1</code> Debug 录屏）</strong>、双武器 50 招式连段易武与 20 链纯 C++ Verlet/PBD 布料长发物理——<a href="../m2/"><strong>立即阅读 M2 图解教程 →</strong></a>
+      <b>下一篇（已发布 · M2）：</b>在 M1 这套稳定的 3C 架构之上，M2 落地了 <strong>GAS 杀气（Shachi）机制与扣血扣杀气结算</strong>、<strong>Start/Act/Combo/Recovery 四阶段 Montage 状态通知</strong>、<strong>帧间 4–8 段双刃扫掠判定（开启 <code>pbz.DrawMeleeSweeps 1</code> Debug 录屏）</strong>、双武器 50 招式连段易武与 20 链纯 C++ Verlet/PBD 布料长发物理——<a href="../m2/"><strong>立即阅读 M2 图解教程 →</strong></a>
     </div>
   </section>
 </main>
