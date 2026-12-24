@@ -1,0 +1,1664 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>M3 图解教程 · CodePBZ 预判式拼刀、弹反与鬼步绕背（UE 5.8）</title>
+<link rel="stylesheet" href="../shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../" title="返回系列总览">
+      <span class="brand-badge">M3</span>
+      CodePBZ 图解教程
+      <span class="sub">拼刀与鬼步</span>
+    </a>
+    <nav class="top-nav" aria-label="章节导航">
+      <a href="#overview">导读</a>
+      <a href="#plugins">01 插件</a>
+      <a href="#prehandshake">02 预判</a>
+      <a href="#guard">03 格挡</a>
+      <a href="#ghoststep">04 鬼步</a>
+      <a href="#npc">05 枪兵</a>
+      <a href="#feedback">06 反馈</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="catalogOpen">目录</button>
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ==================== 导读 ==================== -->
+  <div class="intro" id="overview">
+    <div>
+      <div class="eyebrow">MILESTONE 3 · UE 5.8 攻防博弈实战拆解</div>
+      <h1>预判式拼刀、弹反与鬼步实现原理：<em>CodePBZ M3</em> 图解教程</h1>
+      <p class="lead">
+        在 M1 跑通 <strong>3C</strong>（Character 角色、Control 操控、Camera 相机）和 M2 立住双武器进攻框架之后，M3 要攻克高速武侠动作游戏最难、也最见功底的一关——<strong>攻防博弈</strong>：为什么敌人的六连刺能和玩家刀刃严丝合缝地连续架住而不穿模？为什么按住格挡、精准点按弹反（<strong>Perfect Deflect</strong>）、蓝眼自动绕背与红眼主动 <strong>鬼步（Ghost-Step）</strong> / <strong>双人夺枪（TakeSpear）</strong> 能共存于同一套输入和 <strong>GAS</strong>（Gameplay Ability System，虚幻官方技能系统）框架下？
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        本篇基于 <strong>Unreal Engine 5.8</strong>（虚幻引擎 5.8，简称 <strong>UE 5.8</strong>），结合 <strong>12 张编辑器实拍面板</strong>、<strong>5 段实机与 3D Debug 可视化录屏</strong>、<strong>6 幅离线 SVG 架构图</strong>、<strong>预判拼刀与鬼步交互模拟器</strong>以及真实 C++ 源码摘录，从 <code>240ms</code> 提前发帧协议一路拆解到顿帧、火星、<strong>Niagara</strong>（虚幻官方粒子系统）刀光与双马达震动反馈。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">53 个 M3 Montage · 24 个敌方来袭窗口</span>
+        <span class="chip blue">194 项原生 GameplayTags · 240ms 预判窗口</span>
+        <span class="chip teal">双人夺枪 / 绕背鬼步 · 敌我共用防御组件</span>
+      </div>
+      <div class="cfg-index">
+        <b>直达关键演示：</b>
+        <a href="#demo-prehandshake">240ms 预判与蓝眼 3D Debug 视频</a>
+        <a href="#deflect-sim">拼刀与鬼步交互模拟器</a>
+        <a href="#demo-guard">重挡、六连拼与破防实机视频</a>
+        <a href="#demo-ghost">双人夺枪与红眼鬼步实机视频</a>
+        <a href="#demo-ghost-debug">鬼步绕背轨迹 3D Debug 视频</a>
+        <a href="#demo-npc">枪兵自动防反与刀光实机视频</a>
+        <a href="#feedback">顿帧、火星与径向模糊解析</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_blueeye_parry.png" alt="CodePBZ M3 实机蓝眼精准弹反画面：主角唐横刀迎击紫衣枪兵蓝眼终结刺击，迸发 290 颗火星与金色点光，左下角杀气条与右下角绝技充能实时响应，关闭 Debug HUD">
+        </button>
+        <figcaption><code>/Game/Maps/CombatRoom</code> M3 蓝眼精准弹反实机定格（常态关闭左上角 <strong>Debug HUD</strong> 平视调试信息面板，保留真实战斗 HUD、敌方对称 45° 倒梯形血条/杀气条与 290 颗终结交锋火星）。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <details style="margin:18px 0 6px;">
+    <summary>常用英文缩写与术语速查（初次阅读可展开参考）</summary>
+    <div class="data-table" style="margin-top:12px;">
+      <table>
+        <thead><tr><th>缩写 / 术语</th><th>英文全称</th><th>中文含义与在本文中的用途</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Pre-Hit（预判窗口）</strong></td><td>Pre-Hit Deflect Frame</td><td>在刀刃实际接触前 <code>240 ms</code> 由攻击方发给防御方的来袭预告帧，让防御动作提前起播并在接触瞬间精准对齐</td></tr>
+          <tr><td><strong>GAS / ASC / GA / GE</strong></td><td>Gameplay Ability System</td><td>虚幻官方技能系统（GAS）及其技能组件（ASC）、技能实例（GA）与属性效果（GE）</td></tr>
+          <tr><td><strong>AbilityTask</strong></td><td>UGameplayAbility Task</td><td>挂在 GAS 技能内的帧级异步任务，M3 用于驱动鬼步阶段事件与双人夺枪动作同步</td></tr>
+          <tr><td><strong>Montage / ANS</strong></td><td>AnimMontage / AnimNotifyState</td><td>用于播放招式与格挡反应的动画蒙太奇（Montage）及区间通知（ANS）</td></tr>
+          <tr><td><strong>Motion Warping</strong></td><td>Motion Warping（<code>RootMotionModifier</code>）</td><td>UE 官方根运动变形插件，M3 扩展了重挡附加后退、绕背弧线与缩放保终点三个自定义修饰器</td></tr>
+          <tr><td><strong>Root Motion</strong></td><td>Root Motion（根运动）</td><td>由动画骨骼根节点的位移与旋转直接驱动角色胶囊体移动的机制</td></tr>
+          <tr><td><strong>Stance（防御架势）</strong></td><td>Guard Stance</td><td>按住防御键进入的持防姿态，负责抬手、持续持防、收势以及武器专属持防移动速度</td></tr>
+          <tr><td><strong>Perfect Deflect</strong></td><td>Precision Parry / Perfect Deflect</td><td>精准弹反（简称精防）：在来袭命中前的 <code>8 帧（266.7 ms）</code> 窗口内点按防御触发零损耗弹反与反震</td></tr>
+          <tr><td><strong>Ghost-Step（鬼步）</strong></td><td>Perfect Dodge / Ghost-Step</td><td>精准闪避反制：红光主动闪避或蓝眼精防自动衔接，绕到敌人身后发动慢放反击或双人夺枪</td></tr>
+          <tr><td><strong>Hitstop / Slomo</strong></td><td>Hitstop / Slow Motion</td><td>顿帧与慢放：通过调节角色局部时间倍率（<code>CustomTimeDilation</code>）或世界全局时间倍率强化交锋打击感</td></tr>
+          <tr><td><strong>Niagara / Ribbon</strong></td><td>Niagara VFX / Ribbon Renderer</td><td>虚幻官方 GPU/CPU 粒子系统及其丝带渲染器，用于驱动双武器实时挥刀刀光</td></tr>
+          <tr><td><strong>HLSL / PostProcess</strong></td><td>High-Level Shading Language / Post Process</td><td>材质自定义着色器节点与后处理组件，用于实现鬼步起步时的全屏径向模糊冲击效果</td></tr>
+          <tr><td><strong>ForceFeedback</strong></td><td>UForceFeedbackEffect</td><td>UE 官方手柄力反馈资产，按左右大小马达震动强度曲线输出交锋与鬼步震动</td></tr>
+          <tr><td><strong>BDEx / BDEd</strong></td><td>配对反制主/受方命名后缀</td><td>沿用原作配对动作命名约定（对应地面处决的 <code>GEx / GEd</code>）：<code>Ex</code> 为发起反制的施术方（Executor，主角夺枪侧），<code>Ed</code> 为被执行的受术方（Executed，枪兵被夺枪侧）；<code>BD</code> 用于区分常规处决与闪避/破招反制配对演出</td></tr>
+          <tr><td><strong>NPC / HUD / CVar</strong></td><td>Non-Player Character / Heads-Up Display / Console Variable</td><td>敌方角色（长枪兵、关刀兵）、战斗界面平视显示与控制台调试开关变量（如 <code>pbz.DrawDeflectDebug 1</code>）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- ==================== 总览流水线 ==================== -->
+  <section id="pipeline">
+    <div class="num"><span>OVERVIEW</span> 一次交锋的完整执行流水线与 M3 资产规模</div>
+    <h2>从 240ms 提前预告到火星迸发：M3 攻防判定的完整数据流</h2>
+    <p>
+      做写实风格的高速拼刀，最容易踩的坑是“等碰撞盒撞到人之后，再开始播放格挡动作”。格挡动画从举刀到刀刃相交通常需要 <code>200–350 ms</code> 的抬手前摇；等到扫掠真正命中那一帧才播格挡，画面上敌人的枪尖早就刺穿胸口了。<code>CodePBZ M3</code> 采用 <strong>预判窗口 + 接触确认</strong> 两阶段协议：攻击技能一激活就扫描 Montage 上的来袭通知，按实时播放速率提前 <code>240 ms</code> 发送预告帧让防御方提前起势、对齐朝向并暂时禁用根运动；待真正扫掠接触时，再由同一套 <code>UPBZDeflectComponent</code>（主角与敌兵共用）统一完成精防、连拼、破防、鬼步或双人夺枪六路结算。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · CodePBZ M3 预判式拼刀、弹反与鬼步完整数据流</span>
+        <small>240ms 提前发帧 → 预播对齐 → 扫掠接触确认 → 六路攻防结算 → 顿帧 / 火星 / 刀光 / 音效震动</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 358" role="img" aria-label="CodePBZ M3 预判式拼刀与鬼步数据执行流水线架构图">
+          <defs>
+            <marker id="arr-m3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-m3t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-m3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-m3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+
+          <!-- Step 1: Attacker Pre-Hit -->
+          <rect x="14" y="16" width="218" height="202" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="123" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">① 攻击方提前 240ms 发帧</text>
+          <rect x="28" y="52" width="190" height="66" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="123" y="72" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">SchedulePreHandshake</text>
+          <text x="123" y="90" text-anchor="middle" font-size="10.4" fill="#4f607a">扫描 UANS_PBZMeleeDeflectBullet</text>
+          <text x="123" y="106" text-anchor="middle" font-size="10.2" fill="#2049b8">按实时播速换算剩余命中时间</text>
+
+          <rect x="28" y="130" width="190" height="74" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="123" y="150" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">范围/夹角筛选与亮眼提示</text>
+          <text x="123" y="168" text-anchor="middle" font-size="10.4" fill="#4f607a">默认 480cm/±95° · 可覆写 300/400cm</text>
+          <text x="123" y="184" text-anchor="middle" font-size="10.2" fill="#b82925">蓝眼 9 层 / 红眼 3 层 + 闪裂预警光效</text>
+          <text x="123" y="198" text-anchor="middle" font-size="9.8" fill="#4f607a">取消招式时同步撤回全部在途帧</text>
+
+          <line x1="123" y1="118" x2="123" y2="128" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-m3b)"/>
+
+          <!-- Step 2: Defender Pre-Align & Pre-Play -->
+          <rect x="258" y="16" width="222" height="202" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="369" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b">② 防御方预播与朝向对齐</text>
+          <rect x="272" y="52" width="194" height="70" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="369" y="72" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747" class="mono">PrepareGuardReaction()</text>
+          <text x="369" y="90" text-anchor="middle" font-size="10.4" fill="#4f607a">HitPoint − Remaining 倒推起播点</text>
+          <text x="369" y="106" text-anchor="middle" font-size="10.2" fill="#8d490b">暂禁根运动 · 赋予 2 级格挡霸体</text>
+
+          <rect x="272" y="134" width="194" height="70" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="369" y="154" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">朝向对齐 &amp; 闪避窗口开放</text>
+          <text x="369" y="172" text-anchor="middle" font-size="10.4" fill="#4f607a">InternalDeflect 1440°/s 转身对齐</text>
+          <text x="369" y="188" text-anchor="middle" font-size="10.2" fill="#4f607a">同步维护 PerfectDodgeWindow 标签</text>
+
+          <line x1="232" y1="114" x2="256" y2="114" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-m3g)"/>
+          <line x1="369" y1="122" x2="369" y2="132" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-m3g)"/>
+
+          <!-- Step 3: Sweep Contact Resolution -->
+          <rect x="506" y="16" width="246" height="202" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="629" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">③ 扫掠接触确认与六路分流</text>
+
+          <rect x="520" y="50" width="218" height="32" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="629" y="70" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">普挡四段循环 LP1_1→2→3→4 / 重挡退步</text>
+
+          <rect x="520" y="88" width="218" height="32" rx="5" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="629" y="108" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8d490b">8 帧精防 + 0.3s Great 延续 · 反震杀气</text>
+
+          <rect x="520" y="126" width="218" height="32" rx="5" fill="#eaf1ff" stroke="#9ab8ee"/>
+          <text x="629" y="146" text-anchor="middle" font-size="10.8" font-weight="700" fill="#2049b8">蓝眼弹反打断 → 衔接点自动鬼步绕背</text>
+
+          <rect x="520" y="164" width="218" height="42" rx="5" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="629" y="182" text-anchor="middle" font-size="10.6" font-weight="700" fill="#b82925">红眼 360° 主动闪避：双人夺枪 / 绕背鬼步</text>
+          <text x="629" y="198" text-anchor="middle" font-size="9.8" fill="#873030">或杀气归零触发 StanceWeak 破防 (1.0s 恢复)</text>
+
+          <line x1="480" y1="114" x2="504" y2="114" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-m3t)"/>
+
+          <!-- Step 4: Multi-channel Feedback -->
+          <rect x="778" y="16" width="208" height="202" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="882" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">④ 多通道视听与手感反馈</text>
+          <rect x="792" y="52" width="180" height="44" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="882" y="70" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">时间缩放（顿帧 / 慢放）</text>
+          <text x="882" y="86" text-anchor="middle" font-size="9.8" fill="#4f607a">30Hz 3–4 帧顿帧 · 0.33× 全场慢放</text>
+
+          <rect x="792" y="104" width="180" height="48" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="882" y="122" text-anchor="middle" font-size="10.8" font-weight="700" fill="#b82925">视觉特效与镜头震动</text>
+          <text x="882" y="138" text-anchor="middle" font-size="9.8" fill="#4f607a">7 档火星点光 · Niagara 刀光 · 径向模糊</text>
+
+          <rect x="792" y="160" width="180" height="46" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="882" y="178" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">音频避重 &amp; 双马达震动</text>
+          <text x="882" y="194" text-anchor="middle" font-size="9.8" fill="#4f607a">265 段录音 · 42 组双通道力反馈</text>
+
+          <line x1="752" y1="114" x2="776" y2="114" stroke="#b82925" stroke-width="2" marker-end="url(#arr-m3r)"/>
+
+          <!-- Bottom Layer: Homogeneous Shared Architecture -->
+          <rect x="14" y="240" width="972" height="102" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+          <text x="500" y="262" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">敌我共用基础层（APBZCharacterBase 统一挂载，仅靠 DataAsset 切换主角与枪兵/关刀兵规则）</text>
+
+          <rect x="30" y="276" width="222" height="50" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="141" y="296" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">UPBZDeflectComponent</text>
+          <text x="141" y="314" text-anchor="middle" font-size="10.2" fill="#4f607a">预判调度 · 精防窗 · 霸体栈 · NPC 计数</text>
+
+          <rect x="268" y="276" width="224" height="50" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="380" y="296" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">DA_DeflectSet_*</text>
+          <text x="380" y="314" text-anchor="middle" font-size="10.2" fill="#4f607a">唐刀 / 双刀 / 长枪兵 / 关刀兵 4 套配置</text>
+
+          <rect x="508" y="276" width="224" height="50" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="620" y="296" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">GA_Stance / PerfectDodge</text>
+          <text x="620" y="314" text-anchor="middle" font-size="10.2" fill="#4f607a">架势起落 · 绕背弧线 · 双人夺枪任务</text>
+
+          <rect x="748" y="276" width="222" height="50" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="859" y="296" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">PBZDeflectAssetBuilder</text>
+          <text x="859" y="314" text-anchor="middle" font-size="10.2" fill="#4f607a">离线生成 53 个 Montage 与 24 来袭窗</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        注：图中所有 C++ 类与数据资产均位于 <code>UnrealProject/Source/CodePBZ/</code>、<code>CodePBZEditor/</code> 与 <code>/Game/PBZ/</code>，下文各章逐一展开设计细节与源码。
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>CodePBZ M3 核心资产与系统规模一览<span>所有数据与构建报告 pbz_m3_asset_report.json 及实测源码一致</span></caption>
+        <thead>
+          <tr><th>模块域</th><th>核心资产 / 代码位置</th><th>量化规模</th><th>职责说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>预判拼刀组件</strong></td><td><code>Combat/PBZDeflectComponent.*</code> &amp; <code>PBZDeflectSetDataAsset.*</code></td><td class="numcol">4 套 DeflectSet</td><td>统一承载 <code>240 ms</code> 预判发帧、精防窗口、快按衰减、四段循环、持防消耗、格挡霸体与敌兵自动防反</td></tr>
+          <tr><td><strong>架势与鬼步技能</strong></td><td><code>AbilitySystem/Abilities/PBZGameplayAbility_{Stance,PerfectDodge}.*</code></td><td class="numcol">2 GA · 2 AbilityTask</td><td>架势起手/循环/收势状态机；蓝眼自动鬼步、红眼 360° 绕背、武器弧线与双人夺枪同步反制</td></tr>
+          <tr><td><strong>离线构建 Montage</strong></td><td><code>/Game/PBZ/Animation/Montages/{Deflect,SpearMan,GuanDao}/</code></td><td class="numcol">53 Montage · 24 来袭窗</td><td>主角双武器 36 条 + 双人夺枪 2 条 + 长枪兵进攻 7 条（18 窗）/ 防御 4 条 + 关刀兵进攻 4 条（6 窗）</td></tr>
+          <tr><td><strong>原生状态标签</strong></td><td><code>Core/PBZGameplayTags.cpp</code></td><td class="numcol">194 项（M3 新增 38）</td><td>覆盖 11 招敌方攻击、精防/鬼步窗口、破防恢复、饰品减耗、天赋回气、绕背镜头与 <code>GhostTrail</code></td></tr>
+          <tr><td><strong>粒子、材质与 HUD</strong></td><td><code>Combat/PBZ{ClashBurst,CombatVFX,GhostBurst}.*</code> &amp; <code>/Game/PBZ/VFX/</code></td><td class="numcol">2 Niagara · 19 材质</td><td>7 档交锋火星点光、红蓝眼多层次预警光效、<code>NS_PBZ_Blade_*</code> 刀光、鬼步烟尘、径向模糊与倒梯形敌方血条</td></tr>
+          <tr><td><strong>音频与手柄震动</strong></td><td><code>Combat/PBZDeflectFeedback.cpp</code> &amp; <code>/Game/PBZ/Audio/Deflect/</code></td><td class="numcol">265 录音 · 42 震动轨</td><td>双向交锋、鬼步分层与敌兵动作避重随机选声，搭配双通道 <code>UForceFeedbackEffect</code> 与波形相机震动</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 01 插件与标签 ==================== -->
+  <section id="plugins">
+    <div class="num"><span>01</span> M3 深度运用的 UE 5.8 官方机制与 194 项原生标签</div>
+    <h2>不引入第三方战斗插件：M3 如何把 UE 5.8 原生能力组合出高响应拼刀</h2>
+    <p>
+      M3 依旧坚持全工程零第三方战斗插件，在 M1/M2 的基础上把 <code>MotionWarping</code> 自定义修饰器、<code>AbilityTask</code> 帧级同步任务、<code>Niagara</code> 丝带刀光、<code>PostProcessComponent</code> 径向模糊以及 <code>CameraShakeBase</code> / <code>ForceFeedbackEffect</code> 全部串进同一条战斗事件链。同时，<code>PBZGameplayTags.cpp</code> 的原生标签总量从 M2 的 156 项扩展到 <strong>194 项</strong>（新增 38 项 M3 攻防与敌兵招式标签）。
+    </p>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_content_deflect.png" alt="UE 5.8 Content Browser 展示 /Game/PBZ/Animation/Montages/Deflect/TangBlade 下的拼刀、重挡与鬼步 Montage 资产">
+        </button>
+        <figcaption><strong>UE 编辑器 · Content Browser（<code>/Game/PBZ/Animation/Montages/Deflect/TangBlade</code>）：</strong><code>PBZDeflectAssetBuilder</code> 离线生成的唐横刀四段格挡、重挡、转身防、破防与鬼步绕背 Montage。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_deflectset_tang.png" alt="UE 5.8 DataAsset 编辑器打开 DA_DeflectSet_TangBlade 并过滤 Frames，展示 8 帧精防窗、12 帧破防精防窗以及普挡/精防/终结精防三套顿帧表">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_DeflectSet_TangBlade</code>（过滤 <code>Frames</code>）：</strong>展开展示 <code>PerfectFrames = 8</code>、<code>BreakPerfectFrames = 12</code> 以及 <code>NormalImpacts / PerfectImpacts / PerfectFinalImpacts</code> 三套 30 Hz 顿帧配置表。</figcaption>
+      </figure>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>M3 深度落地的 5 组 UE 5.8 官方机制<span>全纯 C++ 驱动与离线 DataAsset 配置</span></caption>
+        <thead>
+          <tr><th>引擎机制 / 插件</th><th>它是干什么的</th><th>UE 里通用怎么用</th><th>CodePBZ M3 里怎么用到了</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong><code>MotionWarping</code> 自定义 <code>URootMotionModifier</code></strong><br><span class="badge blue">位移控制</span></td>
+            <td>允许派生 <code>URootMotionModifier</code> 接管 Montage 每帧的根运动平移与旋转，同时保留 <code>CharacterMovementComponent</code>（角色移动组件）的地面与墙体碰撞。</td>
+            <td>通常直接选用内置的 <code>SkewWarp</code> 或 <code>Scale</code>，在 Montage 轨道静态配置起止时间。</td>
+            <td>M3 编写了 3 个专用子类：<code>UPBZGuardMotionModifier</code> 在接触确认后施加 6 段重挡缓动后退（最大 <code>-160 cm</code>）；<code>UPBZBehindWarp</code> 在固定世界坐标系中按抛物弧线绕到敌背，防止角色转身 180° 时位移反向；<code>UPBZBehindMotionScale</code> 保证重叠缩放不破坏已解算的绕背落点。</td>
+          </tr>
+          <tr>
+            <td><strong><code>GameplayAbilities</code> + <code>UAbilityTask</code></strong><br><span class="badge accent">GAS 扩展</span></td>
+            <td><code>UAbilityTask</code> 是附着于活动技能生命周期的异步任务，支持 <code>TickTask</code> 并在技能取消或结束时自动触发 <code>OnDestroy</code> 清理。</td>
+            <td>常见内置任务为 <code>PlayMontageAndWait</code> 和 <code>WaitGameplayEvent</code>，适合常规技能蓝图连线。</td>
+            <td>M3 实现两个自定义任务：<code>UPBZAbilityTask_GhostActions</code> 按实际 Montage 位置驱动绕背阶段、额外免伤、烟雾粒子与软锁切换；<code>UPBZAbilityTask_TakeWeaponCounter</code> 同步双方夺枪动画、在 <code>weapon_l → weapon_r</code> 间转移敌方长枪，并在任何打断路径下确保武器无条件归还。</td>
+          </tr>
+          <tr>
+            <td><strong><code>Niagara</code> 丝带 + <code>PostProcessComponent</code></strong><br><span class="badge teal">渲染表现</span></td>
+            <td><code>Niagara</code> 的 Ribbon Renderer 可按帧连接粒子轨迹生成平滑刀光；动态挂载的 <code>UPostProcessComponent</code> 可叠加全屏屏幕空间特效。</td>
+            <td>在角色或武器蓝图中预挂 Niagara 组件，或在关卡放置全局后处理体积（PostProcessVolume）。</td>
+            <td><code>NS_PBZ_Blade_Basic</code> / <code>Charged</code> 采用 <code>Ink + Cut</code> 双丝带发射器绘制水墨与炽红刀光；鬼步起步时动态挂载无界 <code>UPostProcessComponent</code>，将主角世界坐标 <code>CenterWP</code> 与曲线强度喂给自定义 HLSL 材质 <code>M_PBZ_GhostRadialBlur</code>。</td>
+          </tr>
+          <tr>
+            <td><strong><code>UWaveOscillatorCameraShakePattern</code> + <code>UForceFeedbackEffect</code></strong><br><span class="badge gold">镜头与震动</span></td>
+            <td>前者用正弦波形参数程序化生成相机抖动；后者用左右大小马达曲线资产驱动手柄震动。</td>
+            <td>在蓝图里新建 CameraShake 子类资产，或在 C++ 中调用 <code>ClientStartCameraShake</code> 与 <code>ClientPlayForceFeedback</code>。</td>
+            <td><code>PBZDeflectFeedback.cpp</code> 按受击强度与精防结果动态组装 <code>UWaveOscillatorCameraShakePattern</code>，再乘当前相机模式的 <code>GameplayCameraShakeScale</code>（群战 <code>0.5×</code>）；同时播放带 <code>bIgnoreTimeDilation = true</code> 的 <code>PBZ.Guard</code> / <code>PBZ.GhostStep</code> 左右马达震动波形，确保顿帧与慢放期间震动不拖沓。</td>
+          </tr>
+          <tr>
+            <td><strong><code>WorldSettings::SetTimeDilation</code> + <code>CustomTimeDilation</code></strong><br><span class="badge">时间缩放</span></td>
+            <td>UE 区分全局时间膨胀（影响整个世界与粒子）和单 Actor 局部时间倍率（仅影响该角色动作与物理）。</td>
+            <td>蓝图常直接调 <code>SetGlobalTimeDilation</code>，容易导致多人交锋或嵌套慢放退出时把时间倍率还原错乱。</td>
+            <td>普通格挡与普通精防只对交锋双方施加局部顿帧（保留 <code>BeforeImpactRate</code> 防嵌套错乱）；蓝眼终结精防与绕背鬼步切为带 <code>FRichCurve</code> 采样的全局慢放（<code>0.33×</code>），并由 <code>ImpactSerial</code> 句柄隔离，保证武器弧线的单目标慢放退出时不误清其他效果。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details id="m3-new-tags" style="margin-top:18px;">
+      <summary>展开查看 M3 新增的 38 项原生 GameplayTags 逐项说明（总计 194 项，定义于 PBZGameplayTags.cpp）</summary>
+      <div class="data-table" style="margin-top:12px;">
+        <table>
+          <caption>M3 新增 38 项原生标签的含义、触发时机与读写模块</caption>
+          <thead><tr><th style="width:140px;">分组</th><th style="width:310px;">标签名</th><th>含义与运行时用途</th></tr></thead>
+          <tbody>
+            <tr>
+              <td rowspan="10"><strong>拼刀与鬼步状态</strong><br><span class="badge">15 项</span></td>
+              <td><code>CharacterState.Deflect.Active</code></td>
+              <td>正在播放格挡/交锋反应 Montage；由 <code>PlayDeflectReactionMontage()</code> 授予，连拼结束或动作播完时移除</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Deflect.PerfectWindow</code></td>
+              <td>新鲜按下防御键后的 <code>8 帧（266.7 ms）</code> 精防有效期内开启；用于 HUD 提示与状态查询</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Deflect.PerfectDodgeWindow</code></td>
+              <td>队列中存在处于 <code>[-280 ms, +80 ms]</code> 窗口内的来袭帧时开启；闪避键检查此窗口决定是否触发鬼步/夺枪</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Deflect.CounterReady</code></td>
+              <td>精准弹反或鬼步成功后授予的短时反击就绪标记（<code>0.65–0.90 s</code>）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Combat.DeflectedStagger</code></td>
+              <td>攻击方蓝眼被精准弹反打断后挂载 <code>0.75 s</code> 的受创硬直标签，期间阻止其自动防御或立刻出招</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Stand.Invulnerable.{Dodge,Lie,Execution}</code></td>
+              <td>三类细分无敌标签：<code>Dodge</code> 为鬼步主无敌及其 <code>0.4 s</code> 续期；<code>Lie</code> 为武器侧弧起手附加保护；<code>Execution</code> 为双人夺枪演出期间免伤</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.AbilityState.InSpecialPerform</code></td>
+              <td>鬼步或双人夺枪演出期间同步挂给攻防双方，用于暂停持防耗气并阻止普通相机逻辑抢镜</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.PerfectDodgeTarget</code></td>
+              <td>鬼步触发时由 <code>GE_PerfectDodgeTarget</code> 独立挂在原攻击者身上持续 <code>2.0 s</code>（不让其免伤），用于追踪反击目标</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.GhostTrail</code></td>
+              <td>攻方携带此标签时，NPC 防御组件仍会统计有效命中次数，但禁止对该击触发 NPC 精防</td>
+            </tr>
+            <tr>
+              <td><code>Deflect.Result.Great</code> / <code>Talent.EnableDashDuringLightAttack</code> / <code>KillBounsSnap</code> / <code>PerfectDodge.NoCameraAnim</code></td>
+              <td><code>Great</code> 标识精防后 <code>0.30 s</code> 延续窗内的后续精防结算；后三项分别用于绕背选敌天赋增益与触发条件变焦轨道</td>
+            </tr>
+            <tr>
+              <td rowspan="5"><strong>架势天赋与饰品</strong><br><span class="badge gold">9 项</span></td>
+              <td><code>CharacterState.AbilityState.Stance.CanStanceOnBreak</code></td>
+              <td>允许角色在破防状态（<code>Stand.Break</code>）下依然起架势防御，并给予放宽后的 <code>12 帧</code> 破防精防窗</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.AbilityState.Stance.NoTickShachiCost</code></td>
+              <td>临时豁免持续持防的每秒 <code>20</code> 杀气消耗，同时保留计时状态</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Talent.EnablePerfectDeflectRecoveryShachi</code></td>
+              <td>精防回气天赋开关：开启后普通精防与蓝眼弹反按 <code>ShachiMax × 2.5%</code> 回复杀气（上限 400 时回 10 点）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Accessory.Stance.Lv1 / Lv2 / Lv3</code></td>
+              <td>持防减耗饰品三级标签，使持续持防耗气分别降至 <code>70% / 40% / 10%</code>（共存时取最高级）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Accessory.PerfectFrame.Lv1 / Lv2 / Lv3</code></td>
+              <td>精防延长饰品三级标签，在基准 <code>8 帧</code> 基础上分别额外增加 <code>+1 / +1.5 / +2 帧</code> 精防窗口</td>
+            </tr>
+            <tr>
+              <td rowspan="2"><strong>敌方 11 招进攻</strong><br><span class="badge accent">11 项</span></td>
+              <td><code>Combat.Move.SpearMan.{MiddleAttack_01/02, HeavyAttack_01, Skill_01_BlueEye, Skill_03_RapidCombo, Skill_04_BlueEyeCrit, Skill_05_RedEyeCrit}</code></td>
+              <td>紫衣长枪兵 7 套进攻招式标识（共 18 个来袭判定窗），用于 <code>DA_MoveSet_SpearMan</code> 招式解析与测试/演示调度</td>
+            </tr>
+            <tr>
+              <td><code>Combat.Move.GuanDao.{Attack_01/02, Skill_01_Power, Skill_02_RedEye}</code></td>
+              <td>关刀兵 4 套进攻招式标识（共 6 个来袭判定窗），其中 <code>Skill_02_RedEye</code> 专门对应无专用反制的红眼绕背鬼步</td>
+            </tr>
+            <tr>
+              <td rowspan="3"><strong>GAS 传参与镜头</strong><br><span class="badge teal">3 项</span></td>
+              <td><code>Combat.SetByCaller.Damage.TrueShachi</code></td>
+              <td>主动鬼步首次反击斩命中原攻击者时，通过 GAS <code>SetByCaller</code> 注入的一次性不受攻防倍率缩放的反震杀气伤害</td>
+            </tr>
+            <tr>
+              <td><code>Combat.SetByCaller.Restore.Shachi</code></td>
+              <td>精防天赋回气与鬼步发动回满 <code>400</code> 杀气时使用的 GAS 恢复传参标签</td>
+            </tr>
+            <tr>
+              <td><code>CameraType.Combat.PerfectDodge</code></td>
+              <td>鬼步与双人夺枪期间压入相机优先级栈的临时跟踪模式，用于在演出期内锁定来袭者构图</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== 02 240ms 预判窗口与红蓝眼提示 ==================== -->
+  <section id="prehandshake">
+    <div class="num"><span>02</span> 240ms 预判窗口、范围筛选与红蓝眼出招提示</div>
+    <h2>为什么不能等刀刃撞上再播格挡？两阶段预判协议详解</h2>
+    <p>
+      在高速近战里，长枪突刺从扫掠窗开启到戳中角色只需要 1–2 帧，而唐横刀格挡动画 <code>AM_PBZ_TangBlade_LP1_1</code> 从起手到真正举刀迎击（<code>HitPointDuration</code>）约需 <code>0.30 s</code>。如果在扫掠命中那一帧才通知防御方播放格挡动作，角色不仅来不及把刀横到身前，还会出现敌人长枪穿过躯干的穿模画面。
+    </p>
+    <p>
+      <code>UPBZDeflectComponent</code> 的解法是把一次交锋拆成<strong>预告（Pre-Hit）</strong>和<strong>接触（Contact）</strong>两个分离但强绑定的阶段：攻击招式一激活，攻击方的防御组件就离线扫描 Montage 上全部 <code>UANS_PBZMeleeDeflectBullet</code> 通知并按触发时间排序；在每帧 Tick 中，根据当前 Montage 实际播放位置与实时速率（包含 <code>RateScale</code> 与局部时间倍率，避免固定定时器因卡顿或顿帧漂移），计算 <code>Remaining = (MontageHitTime - Position) / Rate</code>，一旦进入 <code>PreHitLeadTime</code>（默认 <code>240 ms</code>）且目标落在有效半径与夹角内，立即向目标派发 <code>FPBZDeflectSendFrame</code>。
+    </p>
+
+    <div class="callout teal">
+      <b>常见疑问：提前 240 ms 发帧时，如果玩家此时还没按格挡，提前发帧还有什么用？</b><br>
+      提前发帧<strong>并不要求玩家此时已经按住格挡</strong>。无论玩家当下有没有按防御，预告帧都会先存入防御方的 <code>IncomingFrames</code> 队列并记下精确的预计命中时刻 <code>HitWorldTime</code>，随后按玩家的实际操作分三种情况发挥作用：
+      <ol style="margin-top:8px;">
+        <li><strong>已提前按住格挡（或 NPC 自动防御）</strong>：收到预告帧的瞬间，<code>ReceiveIncomingDeflectFrame()</code> 直接调用 <code>PrepareGuardReaction()</code> 提前起播格挡动作并对齐朝向；</li>
+        <li><strong>收到预告时还没按，直到命中前（例如 <code>-120 ms</code>）才临时点按精防</strong>：按下防御键触发 <code>NotifyGuardInputPressed()</code> 时，防御组件不用干等碰撞发生，而是<strong>立刻从 <code>IncomingFrames</code> 取出刚才缓存的预告帧</strong>，按剩余时间 <code>Remaining = HitWorldTime - Now</code> 倒推起播点（<code>Start = HitPointDuration - Remaining</code>）直接跳入格挡动画中段，照样能在剩下的 <code>120 ms</code> 内把刀架到交锋点；</li>
+        <li><strong>打算在命中前按闪避触发鬼步 / 夺枪</strong>：正因为预告帧提前 <code>240 ms</code> 入队，防御方才能在<strong>被击中之前</strong>就提前打开 <code>PerfectDodgeWindow</code> 闪避窗口（<code>-280 ms ~ +80 ms</code>）。如果等扫掠真正撞到人再发帧，玩家永远不可能在命中前按出完美闪避。</li>
+      </ol>
+    </div>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>时序图 · 240ms 预判窗口、预播起势与接触确认双阶段协议</span>
+        <small>红蓝眼视觉提示独立提前 450–862 ms · 240 ms 预告起势暂禁根运动 · 接触时校验三元组并结算资源</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="240ms 预判窗口与接触确认两阶段时序图">
+          <defs>
+            <marker id="arr-phb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-phr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-pht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+
+          <!-- Timeline Axis -->
+          <line x1="56" y1="54" x2="958" y2="54" stroke="#6f8fb9" stroke-width="2.4" marker-end="url(#arr-phb)"/>
+          <text x="952" y="42" text-anchor="end" font-size="11" font-weight="700" fill="#4f607a">攻击时间轴 (t)</text>
+
+          <!-- Key Time Markers -->
+          <circle cx="96" cy="54" r="6" fill="#2049b8"/>
+          <text x="96" y="34" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">t₀ 招式激活</text>
+
+          <circle cx="290" cy="54" r="6" fill="#056b5c"/>
+          <text x="290" y="34" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">t₁ 亮眼提示 (-450~-862ms)</text>
+
+          <circle cx="536" cy="54" r="7" fill="#8d490b"/>
+          <text x="536" y="34" text-anchor="middle" font-size="11.2" font-weight="700" fill="#8d490b">t₂ 预判发帧 (-240ms)</text>
+
+          <circle cx="770" cy="54" r="7" fill="#b82925"/>
+          <text x="770" y="34" text-anchor="middle" font-size="11.2" font-weight="700" fill="#b82925">t₃ 扫掠接触 (0ms)</text>
+
+          <!-- Highlight 240ms Window -->
+          <rect x="536" y="64" width="234" height="236" rx="6" fill="#fffaf0" stroke="#ebd7b0" stroke-dasharray="5,4"/>
+          <text x="653" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">PreHitLeadTime ≈ 240ms 预告窗口</text>
+
+          <!-- Attacker Lane -->
+          <rect x="30" y="96" width="940" height="82" rx="8" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="44" y="116" font-size="11.5" font-weight="700" fill="#2049b8">攻击方（Attacker）</text>
+
+          <rect x="64" y="126" width="178" height="40" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="153" y="143" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747">扫描全部 Bullet 通知</text>
+          <text x="153" y="158" text-anchor="middle" font-size="9.6" fill="#4f607a">排入 PendingDispatches</text>
+
+          <rect x="256" y="126" width="218" height="40" rx="6" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="365" y="143" text-anchor="middle" font-size="10.4" font-weight="700" fill="#056b5c">UAnimNotify_PBZSpearAlert</text>
+          <text x="365" y="158" text-anchor="middle" font-size="9.6" fill="#4f607a">头部挂点播蓝/红眼预警光效与提示音</text>
+
+          <rect x="492" y="126" width="182" height="40" rx="6" fill="#fff2d9" stroke="#d8a34a"/>
+          <text x="583" y="143" text-anchor="middle" font-size="10.4" font-weight="700" fill="#8d490b">检查半径与夹角并派发</text>
+          <text x="583" y="158" text-anchor="middle" font-size="9.6" fill="#5e401c">未达固定半径时每帧复查</text>
+
+          <rect x="708" y="126" width="244" height="40" rx="6" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="830" y="143" text-anchor="middle" font-size="10.4" font-weight="700" fill="#b82925">UPBZSweepTraceSubsystem 扫掠</text>
+          <text x="830" y="158" text-anchor="middle" font-size="9.6" fill="#4f607a">按 AlreadyHitActors 去重，调拦截入口</text>
+
+          <!-- Cross-lane arrows -->
+          <line x1="566" y1="166" x2="566" y2="206" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-phr)"/>
+          <text x="574" y="191" font-size="10" font-weight="700" fill="#8d490b">FPBZDeflectSendFrame</text>
+          <line x1="770" y1="166" x2="770" y2="206" stroke="#b82925" stroke-width="2" marker-end="url(#arr-phr)"/>
+          <text x="778" y="191" font-size="10" font-weight="700" fill="#b82925">TryInterceptIncomingMeleeHit()</text>
+
+          <!-- Defender Lane -->
+          <rect x="30" y="206" width="940" height="86" rx="8" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="44" y="226" font-size="11.5" font-weight="700" fill="#056b5c">防御方（Defender · 主角与 NPC 共用逻辑）</text>
+
+          <rect x="446" y="236" width="248" height="46" rx="6" fill="#fff" stroke="#056b5c"/>
+          <text x="570" y="254" text-anchor="middle" font-size="10.4" font-weight="700" fill="#056b5c">先入队 IncomingFrames · 按键即时跳播</text>
+          <text x="570" y="270" text-anchor="middle" font-size="9.6" fill="#4f607a">已持防即刻预播；中途点按防御/闪避也直接查表响应</text>
+
+          <rect x="708" y="236" width="244" height="46" rx="6" fill="#fff" stroke="#b82925"/>
+          <text x="830" y="254" text-anchor="middle" font-size="10.4" font-weight="700" fill="#b82925">核对 (Attacker, MoveId, NotifyKey)</text>
+          <text x="830" y="270" text-anchor="middle" font-size="9.6" fill="#4f607a">同动作则续播并恢复根运动 · 扣气/火星/顿帧</text>
+
+          <rect x="64" y="236" width="356" height="46" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="242" y="254" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747">若攻击中途被打断或挥空：立即撤销预播</text>
+          <text x="242" y="270" text-anchor="middle" font-size="9.6" fill="#4f607a">RevokeIncomingFramesFrom() 停播残余动作、退还霸体、零损耗</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        要点：预播阶段只负责“把刀先架到位”并挂上 <code>InternalDeflect</code> 转向与 2 级格挡霸体；真正的杀气扣除、反震、重挡附加位移、火星与顿帧全部等到 <code>t₃</code> 真实扫掠接触后才结算，且挥空时因根运动被临时禁止，角色绝不会平白向后滑步。
+      </div>
+    </div>
+
+    <h3>来袭预告的范围判定与动态复查</h3>
+    <p>
+      并不是场地上每个角色都会收到预告帧。<code>FindIntendedPreHandshakeTarget()</code> 以攻击方与候选目标的水平胶囊中心距离和前向夹角做筛选：未显式配置时默认使用 <strong>半径 <code>480 cm</code></strong>、<strong>正前方左右各 <code>95°</code></strong>（当前锁定目标在无显式夹角时免角度检查）；若招式在 <code>UANS_PBZMeleeDeflectBullet</code> 上显式配置了 <code>DeflectRadius</code> 或 <code>DeflectAngle</code>，则当前锁定目标同样须满足该范围约束。
+    </p>
+    <ul>
+      <li><strong>静态半径（<code>bStaticRadius = true</code>）</strong>：如枪兵红眼末击 <code>Skill_05</code> 第三击（<code>400 cm</code>），只在进入 <code>240 ms</code> 预告起点查询一次快照，不重复发帧。</li>
+      <li><strong>动态半径（<code>bStaticRadius = false</code>）</strong>：如枪兵平刺 <code>MiddleAttack_01/02</code>、<code>Skill_01</code> 前两击与 <code>Skill_04</code> 末击（<code>300 cm</code>），首次未查到目标时会保留在待发队列，在扫掠开启前持续复查；一旦敌人突进进入 <code>300 cm</code> 范围立即补发一次，预告提前量按剩余动作时长计算。</li>
+      <li><strong>显式扇形夹角</strong>：如 <code>Skill_04</code> 第一击配置 <code>DeflectAngle = 90°</code>（正前方左右各 <code>45°</code>）。</li>
+    </ul>
+
+    <h3>红蓝眼视觉提示：与 240ms 预告解耦的独立时间轴</h3>
+    <p>
+      蓝眼（可精准弹反并触发自动鬼步）和红眼（不可格挡、须主动闪避触发鬼步或夺枪）的视觉闪光由独立通知 <code>UAnimNotify_PBZSpearAlert</code> 驱动，挂在敌方骨骼的 <code>head</code> 挂点并沿镜头方向前移 <code>14 cm</code> 防止与头盔穿插。蓝眼由 <strong>9 层</strong>叠加闪光贴片构成（主横光 <code>4500×500 cm</code> 贴图平面、寿命 <code>0.6 s</code>），红眼由 <strong>3 层</strong>闪光贴片（<code>4500×1000 cm</code>）外加 <strong>0–10 颗</strong>独立寿命 <code>0.15 s</code> 的红光闪裂粒子（<code>M_PBZ_EyeDebris</code>）构成，两者均关闭点光源以保持利落的高对比剪影。注意：<strong>亮眼只负责提前给玩家视觉与听觉预警（提前 450–862 ms），并不会拉长精防或鬼步的实际按键窗口。</strong>
+    </p>
+
+    <div class="data-table">
+      <table>
+        <caption>长枪兵 4 招红蓝眼视觉提示时刻与对应扫掠提前量<span>单位：Montage 动画秒 / 毫秒</span></caption>
+        <thead>
+          <tr><th>招式资产</th><th>预警类型</th><th class="numcol">亮眼起点</th><th class="numcol">亮眼持续</th><th class="numcol">扫掠起点</th><th class="numcol">提前预警量</th><th>应对机制</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Skill_01_BlueEye</code></td><td><span class="badge blue">蓝眼</span></td><td class="numcol">1.760 s</td><td class="numcol">0.200 s</td><td class="numcol">2.622 s</td><td class="numcol">861.9 ms</td><td>点按精防打断 → 自动鬼步绕背</td></tr>
+          <tr><td><code>Skill_03_RapidCombo</code>（第 6 击）</td><td><span class="badge blue">蓝眼</span></td><td class="numcol">2.361 s</td><td class="numcol">0.512 s</td><td class="numcol">2.812 s</td><td class="numcol">450.2 ms</td><td>前 5 击持防连拼，第 6 击松键点按精防</td></tr>
+          <tr><td><code>Skill_04_BlueEyeCrit</code>（第 4 击）</td><td><span class="badge blue">蓝眼</span></td><td class="numcol">4.154 s</td><td class="numcol">0.200 s</td><td class="numcol">4.937 s</td><td class="numcol">783.4 ms</td><td>点按精防打断 → 290 火星终结顿帧</td></tr>
+          <tr><td><code>Skill_05_RedEyeCrit</code>（第 3 击）</td><td><span class="badge accent">红眼</span></td><td class="numcol">2.263 s</td><td class="numcol">0.200 s</td><td class="numcol">3.030 s</td><td class="numcol">766.5 ms</td><td>不可格挡 → 主动闪避触发双人夺枪</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="video-board" id="demo-prehandshake">
+      <div class="video-head">
+        <b>3D Debug 演示 01 · 240ms 预判扇形、预告倒计时环、蓝眼预警与刀刃扫掠</b>
+        <span class="badge-debug">3D DEBUG · pbz.DrawDeflectDebug 1 + pbz.DrawMeleeSweeps 1</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m3_debug_prehandshake.png">
+          <source src="media/m3_debug_prehandshake.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="7.30" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">7.30s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">1.13s · 枪兵平刺进入 240ms 预判窗口（金色 300cm 扇形 + 预告箭头）</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.15" data-phase="1.15s · MiddleAttack_01 触发金色 300cm 预判扇形，脚下倒计时圈向主角收缩">1.15s 金色预判发帧</button>
+            <button type="button" data-sec="1.37" data-phase="1.37s · 刀刃扫掠接触确认，LP1_1 预播无缝续播并标出交锋落点">1.37s 扫掠接触确认</button>
+            <button type="button" data-sec="4.23" data-phase="4.23s · Skill_01 蓝眼跃击触发天蓝色 300cm 扇形与倒计时环">4.23s 蓝眼预判扇形</button>
+            <button type="button" data-sec="4.47" data-phase="4.47s · 点按精防打断蓝眼，随后衔接点自动进入绕背弧线（青色轨迹）">4.47s 蓝眼弹反衔接</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        控制台同时开启 <code>pbz.DrawDeflectDebug 1</code> 与 <code>pbz.DrawMeleeSweeps 1</code>：黄色/天蓝色扇形为敌方当前来袭的 <code>300 cm</code> 有效预告范围，连接攻防双方的箭头表示已送达的 <code>FPBZDeflectSendFrame</code>，防御者脚下的收缩圆环实时显示距离接触的剩余提前量（<code>240 ms → 0 ms</code>），洋红色外圈表示 <code>PerfectDodgeWindow</code> 鬼步闪避窗口开启。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_debug_prehandshake.png" alt="3D Debug 定格：枪兵平刺触发金色 300cm 预判扇形、预告连线与主角脚下收缩倒计时环">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 普通来袭预判发帧：</strong>在枪尖扫掠到达前 <code>233 ms</code>，预告连线与金色 <code>300 cm</code> 扇形已点亮，主角提前抬刀起势，避免接触瞬间来不及举刀。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_debug_blueeye.png" alt="3D Debug 定格：枪兵跃起发动蓝眼下刺，地面亮起天蓝色 300cm 扇形与收缩倒计时环">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 蓝眼跃击预判扇形：</strong><code>Skill_01_BlueEye</code> 第二击亮起天蓝色扇形与预告箭头，主角此时松键重按进入精防窗即可触发蓝眼弹反。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_montage_spear_rapid.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_SpearMan_Skill_03_RapidCombo，选中第 6 击蓝眼 ANS_PBZMeleeDeflectBullet 并在右侧 Details 面板展示其具体属性">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_SpearMan_Skill_03_RapidCombo</code>（选中第 6 击蓝眼 ANS）：</strong>中间 6 条轨道排布四阶段、追踪转向、2 级霸体与 6 个来袭窗；右侧 <strong>Details</strong> 面板展示第 6 击 <code>UANS_PBZMeleeDeflectBullet</code> 的具体属性（<code>BulletType = BlueEye</code>、<code>AttackDirectionTag = RM</code>、<code>DeflectStrength = UltraStrong</code>、<code>DeflectRadius = -1 cm</code> 沿用默认半径与 4 项 <code>SourceDamage</code> 权重）。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_montage_spear_redeye.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_SpearMan_Skill_05_RedEyeCrit，选中第 3 击红眼 ANS_PBZMeleeDeflectBullet 并在右侧 Details 面板展示 RedEye、400cm 静态半径与夺枪 CounterAbilityId">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_SpearMan_Skill_05_RedEyeCrit</code>（选中第 3 击红眼 ANS）：</strong>右侧 <strong>Details</strong> 面板展示第 3 击 <code>UANS_PBZMeleeDeflectBullet</code> 的配置：<code>BulletType = RedEye</code>、<code>DeflectRadius = 400 cm</code>、<code>bStaticRadius = true</code> 与指向双人夺枪的 <code>CounterAbilityId</code>。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-prehandshake">
+      <summary>PBZDeflectComponent.cpp (L554–620 &amp; L1018–1068) · 按实时播放进度派发 240ms 预告与预播倒推起播点</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZDeflectComponent.cpp · L554–620 &amp; L1018–1068</div>
+      <pre><code class="language-cpp">// [TickComponent] 按实际 Montage 进度与实时速率换算剩余时间，避免定时器因帧率波动或顿帧错位
+const float Position = Anim-&gt;Montage_GetPosition(Montage);
+const float Rate = Anim-&gt;Montage_GetPlayRate(Montage) * Montage-&gt;RateScale
+	* (ImpactDuration &gt; 0.0f ? BeforeImpactRate : Owner-&gt;CustomTimeDilation);
+for (int32 Idx = 0; Idx &lt; Dispatch.Queued.Num();)
+{
+	auto&amp; Frame = Dispatch.Queued[Idx];
+	const float Remaining = (Frame.MontageHitTime - Position) / Rate;
+	if (Remaining &gt; Frame.PreHitLeadTime) { bWaiting = true; ++Idx; continue; }
+	if (Remaining &gt;= 0.0f)
+	{
+		Frame.HitWorldTime = GetWorld()-&gt;GetTimeSeconds() + Remaining;
+		Ready.Add(Frame);
+	}
+	Dispatch.Queued.RemoveAt(Idx);
+}
+
+// [PrepareGuardReaction] 防御方根据剩余命中时间倒推起播点，暂禁根运动直到接触确认
+const float Remaining = float(Frame.HitWorldTime - Now);
+const float MinimumStart = bChain ? Timing-&gt;ComboSkip : 0.0f;
+const float Wait = Remaining - (Timing-&gt;HitPointDuration - MinimumStart);
+if (Wait &gt; 0.001f)
+{
+	GetWorld()-&gt;GetTimerManager().SetTimer(NextGuardTimer, this, &amp;ThisClass::PrepareGuardReaction, Wait, false);
+	return;
+}
+const float Start = FMath::Max(MinimumStart, Timing-&gt;HitPointDuration - Remaining);
+auto Blend = Montage-&gt;GetBlendInArgs();
+Blend.BlendTime = FMath::Clamp(Remaining - 0.05f, 0.03f, Blend.BlendTime);
+if (Anim-&gt;Montage_PlayWithBlendIn(Montage, Blend, 1.0f, EMontagePlayReturnType::MontageLength, Start) &gt; 0.0f)
+{
+	if (auto* Instance = Anim-&gt;GetActiveInstanceForMontage(Montage))
+	{
+		Instance-&gt;PushDisableRootMotion(); // 挥空绝不提前退步，接触确认后 Pop 恢复
+		PreparedInstance = Instance-&gt;GetInstanceID();
+		BeginGuardEndure(*Anim, Montage, *Set);
+	}
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 03 防御架势、精防窗口与四阶段连拼 ==================== -->
+  <section id="guard">
+    <div class="num"><span>03</span> 防御架势、精防窗口、快按衰减与四段连拼</div>
+    <h2>一套按键撑起全部防御层次：持防、精防、重挡与破防</h2>
+    <p>
+      玩家防御只绑定一个按键（键鼠右键 / 手柄 <code>LB</code>），但背后同时运转着四套互相咬合的机制：<strong>架势起落状态机</strong>（<code>UPBZGameplayAbility_Stance</code>）、<strong>30 Hz 逻辑帧精防与快按衰减窗口</strong>（<code>FPBZGuardWindows</code>）、<strong>持续持防杀气消耗计时器</strong>（<code>FPBZGuardUpkeep</code>），以及<strong>左右交替四段连拼与 6 段重挡附加位移</strong>。
+    </p>
+
+    <h3>1. 防御架势的 Enter → Loop → Exit 生命周期</h3>
+    <p>
+      玩家必须在地面按下防御才能进入架势（空中拒绝激活）。架势采用独立的<strong>上半身叠加轨道</strong>采样起手和收势动画，下半身继续由 Motion Matching 驱动 <code>120 cm/s</code> 的持防移步（双刀额外配置 <code>500 cm/s²</code> 最大加速度），切换武器时实时刷新移动参数。为了避免极短点按导致手臂抖动，如果玩家在起手未达到允许收势点（唐刀 <code>0.275 s</code>、双刀 <code>0.238 s</code>）前就松键，技能会等到该时刻再自然转入收势；而在收势前段（<code>&lt; 0.177 s / 0.175 s</code>）再次按下防御，则直接通过 <code>StanceShake</code> 捷径跳回循环态，手感干脆利落。
+    </p>
+
+    <div class="data-table">
+      <table>
+        <caption>唐横刀与双刀架势起落关键时刻表<span>起手列从按下起算，其余四列从进入收势起算（单位：秒）</span></caption>
+        <thead>
+          <tr><th>武器姿态</th><th class="numcol">持防移速 / 加速度</th><th class="numcol">起手允许收势</th><th class="numcol">进入循环态</th><th class="numcol">收势捷径重入</th><th class="numcol">解除持防移速</th><th class="numcol">技能自然结束</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>唐横刀</strong></td><td class="numcol">120 cm/s · 曲线默认</td><td class="numcol">0.275 s</td><td class="numcol">0.589 s</td><td class="numcol">&lt; 0.177 s</td><td class="numcol">0.208 s</td><td class="numcol">0.468 s</td></tr>
+          <tr><td><strong>双刀</strong></td><td class="numcol">120 cm/s · 500 cm/s²</td><td class="numcol">0.238 s</td><td class="numcol">0.589 s</td><td class="numcol">&lt; 0.175 s</td><td class="numcol">0.219 s</td><td class="numcol">0.367 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>2. 30 Hz 逻辑帧精防窗口、快按衰减与四段循环选招</h3>
+    <p>
+      所有防御判定时间全部以 <strong>30 Hz 逻辑帧率</strong>换算，彻底与显示器刷新率（30/60/120 FPS）解耦：
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>状态机图 · 精防窗口、快按衰减、四段循环与 6 路结果判定</span>
+        <small>8 帧精防窗 (266.7ms) · 0.4s 内快按衰减 [1, 0.3, 0, 0] · 成功精防后 0.3s Great 延续 · LP1_1..4 左右交替</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 338" role="img" aria-label="精防窗口与四段连拼状态机图">
+          <defs>
+            <marker id="arr-gb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-gt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-gr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Perfect Window & Decay -->
+          <rect x="16" y="16" width="468" height="156" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="34" y="38" font-size="12" font-weight="700" fill="#2049b8">① 精防窗口与快按防抖衰减（FPBZGuardWindows）</text>
+
+          <rect x="32" y="52" width="212" height="50" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="138" y="71" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">基准窗口（30 Hz 逻辑帧）</text>
+          <text x="138" y="89" text-anchor="middle" font-size="10" fill="#4f607a">普通 8 帧 (266.7ms) · 破防 12 帧</text>
+
+          <rect x="258" y="52" width="210" height="50" rx="6" fill="#fffaf0" stroke="#e2c286"/>
+          <text x="363" y="71" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8d490b">0.4s 内连续快按衰减</text>
+          <text x="363" y="89" text-anchor="middle" font-size="10" fill="#5e401c">第 1→4 次倍率：1.0 → 0.3 → 0 → 0</text>
+
+          <rect x="32" y="112" width="436" height="46" rx="6" fill="#edf8f5" stroke="#9dd2c5"/>
+          <text x="250" y="131" text-anchor="middle" font-size="10.6" font-weight="700" fill="#056b5c">成功精防后：立即清零快按计数，并授予 0.30s Great 延续窗</text>
+          <text x="250" y="148" text-anchor="middle" font-size="9.8" fill="#4f607a">饰品 PerfectFrame Lv1/2/3 额外 +1 / +1.5 / +2 帧 · 松键仅关闭持防，不缩减普挡限时窗</text>
+
+          <!-- Right: Hold Upkeep & Shachi Economy -->
+          <rect x="506" y="16" width="478" height="156" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="524" y="38" font-size="12" font-weight="700" fill="#8d490b">② 持续持防消耗、天赋回气与 2 级格挡霸体</text>
+
+          <rect x="522" y="52" width="218" height="50" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="631" y="71" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">持续持防扣气（HoldUpkeep）</text>
+          <text x="631" y="89" text-anchor="middle" font-size="10" fill="#4f607a">精防窗后延迟 0.3s → 20/s（松键延 0.3s）</text>
+
+          <rect x="754" y="52" width="214" height="50" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="861" y="71" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">减耗饰品 &amp; 精防天赋</text>
+          <text x="861" y="89" text-anchor="middle" font-size="10" fill="#4f607a">饰品 70%/40%/10% · 天赋回 2.5% 杀气</text>
+
+          <rect x="522" y="112" width="446" height="46" rx="6" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="745" y="131" text-anchor="middle" font-size="10.6" font-weight="700" fill="#b82925">独立格挡霸体栈（Lv2）+ 破防保护与 1.0s 自动复原</text>
+          <text x="745" y="148" text-anchor="middle" font-size="9.8" fill="#4f607a">预播即压入 Lv2 霸体至 Combo 点撤销 · 普挡反震留 1 点 · 自身杀气归零破防后 1.0s 自动解除</text>
+
+          <!-- Bottom: Reaction Selection & 4-Phase Loop -->
+          <rect x="16" y="192" width="968" height="132" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="34" y="214" font-size="12" font-weight="700" fill="#056b5c">③ 防御动作路由优先级（特殊反应优先，常规连拼走四段交替循环）</text>
+
+          <rect x="32" y="228" width="174" height="78" rx="7" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="119" y="248" text-anchor="middle" font-size="10.8" font-weight="700" fill="#b82925">1. 破防 / 重击</text>
+          <text x="119" y="266" text-anchor="middle" font-size="9.8" fill="#4f607a">破防 → StanceWeak</text>
+          <text x="119" y="282" text-anchor="middle" font-size="9.8" fill="#4f607a">Power → L_InBreak</text>
+          <text x="119" y="297" text-anchor="middle" font-size="9.6" fill="#8d490b">叠加最高 -160cm 后撤</text>
+
+          <rect x="224" y="228" width="166" height="78" rx="7" fill="#fffaf0" stroke="#d8a34a"/>
+          <text x="307" y="248" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8d490b">2. 背向 / 强力挡</text>
+          <text x="307" y="266" text-anchor="middle" font-size="9.8" fill="#4f607a">|偏角| ≥ 110° → B_L / B_R</text>
+          <text x="307" y="282" text-anchor="middle" font-size="9.8" fill="#4f607a">强力普挡 → H_L / H_R</text>
+          <text x="307" y="297" text-anchor="middle" font-size="9.6" fill="#4f607a">叠加 -40 / -120cm 退步</text>
+
+          <rect x="410" y="228" width="556" height="78" rx="7" fill="#fff" stroke="#056b5c"/>
+          <text x="426" y="247" font-size="10.8" font-weight="700" fill="#056b5c">3. 正面连拼四段循环（同攻方且未超时则顺延；唐刀冷却 0.15s，双刀 0.10s）</text>
+
+          <rect x="428" y="258" width="112" height="36" rx="5" fill="#eaf1ff" stroke="#2049b8"/>
+          <text x="484" y="280" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">LP1_1（左）</text>
+
+          <rect x="566" y="258" width="112" height="36" rx="5" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="622" y="280" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">LP1_2（右）</text>
+
+          <rect x="704" y="258" width="112" height="36" rx="5" fill="#eaf1ff" stroke="#2049b8"/>
+          <text x="760" y="280" text-anchor="middle" font-size="11" font-weight="700" fill="#2049b8">LP1_3（左）</text>
+
+          <rect x="842" y="258" width="112" height="36" rx="5" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="898" y="280" text-anchor="middle" font-size="11" font-weight="700" fill="#056b5c">LP1_4（右）</text>
+
+          <line x1="540" y1="276" x2="564" y2="276" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-gt)"/>
+          <line x1="678" y1="276" x2="702" y2="276" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-gt)"/>
+          <line x1="816" y1="276" x2="840" y2="276" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-gt)"/>
+          <line x1="206" y1="267" x2="222" y2="267" stroke="#b82925" stroke-width="1.6" marker-end="url(#arr-gr)"/>
+          <line x1="390" y1="267" x2="408" y2="267" stroke="#2049b8" stroke-width="1.6" marker-end="url(#arr-gb)"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>5 类来袭的格挡结果、攻防系数与重挡附加位移规则</caption>
+        <thead>
+          <tr><th>来袭类型</th><th>点按精防（8 帧窗内）</th><th>持续持防 / 普通窗</th><th class="numcol">普挡受耗 / 反震</th><th>特殊动作与附加后退位移</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong><code>Normal</code></strong></td><td>精准弹反（0 损耗，1.0× 反震，绝技充能 0.9×）</td><td>普通格挡（按 <code>LP1_1..4</code> 连拼）</td><td class="numcol">0.5× / 0.5×（留 1 点）</td><td>击退强度选 <code>R_InBreak</code>（唐刀 <code>-80 cm</code> / 双刀两段 <code>-80 - 40 cm</code>）</td></tr>
+          <tr><td><strong><code>PowerAttack</code></strong></td><td>强攻精防（承受 <code>0.5×</code> 杀气且保底留 <code>1</code> 点）</td><td>重击招架（<code>L_InBreak</code>）</td><td class="numcol">0.5× / 0</td><td>唐刀 <code>L_InBreak</code> 触发 <code>UPBZGuardMotionModifier</code> 施加 <code>-160 cm</code> <code>CircularOut</code> 滑步后撤</td></tr>
+          <tr><td><strong><code>BlueEye</code></strong></td><td><strong>蓝眼弹反</strong>（打断大招 + 终结顿帧 + 自动鬼步）</td><td>强力格挡（<code>H_L / H_R</code>）</td><td class="numcol">0.5× / 0.5×</td><td>唐刀 <code>H_L / H_R</code> 分别附加 <code>-40 / -120 cm</code> 缓动后撤，消耗高但不触发鬼步</td></tr>
+          <tr><td><strong><code>RedEye</code></strong></td><td>格挡失败（无法招架，全额受击）</td><td>格挡失败（直接破防受击）</td><td class="numcol">不可格挡</td><td>必须在来袭窗口内点按闪避，触发双人夺枪或绕背鬼步</td></tr>
+          <tr><td><strong><code>CantDeflect</code></strong></td><td>格挡失败</td><td>格挡失败</td><td class="numcol">不可格挡</td><td>跳过防御，走常规闪避无敌帧或拉扯规避</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Interactive Predictive Deflect & Ghost-Step Simulator -->
+    <div class="board" id="deflect-sim">
+      <div class="figurehead">
+        <span>交互模拟器 · M3 预判拼刀、精防快按衰减与鬼步判定试算器</span>
+        <small>对应 UPBZDeflectComponent::EvaluateGuardOutcome 与 FPBZGuardWindows::Press 真实逻辑</small>
+      </div>
+      <div class="sim-box">
+        <div class="sim-controls">
+          <strong style="font-size:14px;color:var(--ink-2);">来袭类型：</strong>
+          <div class="sim-group" role="group" aria-label="选择来袭类型">
+            <button type="button" class="dsim-bullet" data-b="Normal" aria-pressed="true">Normal 普通</button>
+            <button type="button" class="dsim-bullet" data-b="PowerAttack" aria-pressed="false">Power 强攻</button>
+            <button type="button" class="dsim-bullet" data-b="BlueEye" aria-pressed="false">BlueEye 蓝眼</button>
+            <button type="button" class="dsim-bullet" data-b="RedEyeTake" aria-pressed="false">RedEye 长枪夺枪</button>
+            <button type="button" class="dsim-bullet" data-b="RedEyeNormal" aria-pressed="false">RedEye 关刀绕背</button>
+          </div>
+        </div>
+        <div class="sim-controls">
+          <strong style="font-size:14px;color:var(--ink-2);">玩家操作：</strong>
+          <div class="sim-group" role="group" aria-label="选择防御或闪避操作">
+            <button type="button" class="dsim-input" data-in="TapPerfect" aria-pressed="true">命中前 120ms 点按格挡</button>
+            <button type="button" class="dsim-input" data-in="HoldGuard" aria-pressed="false">提前按住持续持防</button>
+            <button type="button" class="dsim-input" data-in="SpamClick" aria-pressed="false">0.4s 内第 3 次快按</button>
+            <button type="button" class="dsim-input" data-in="DodgeWindow" aria-pressed="false">窗口内点按闪避</button>
+          </div>
+          <button type="button" class="sim-toggle" id="dsimLowShachi" aria-pressed="false">低杀气 (35 / 400)</button>
+          <button type="button" class="sim-toggle" id="dsimTalent" aria-pressed="true">开启精防回气天赋 (+2.5%)</button>
+        </div>
+        <div class="sim-output">
+          <div>
+            <b class="db" id="dsimOutcome">PerfectDeflect · 精准弹反</b>
+            <div class="meta" id="dsimExplain">命中前 120ms 落在 8 帧（266.7ms）精防窗内，触发零损耗弹反并开启 0.30s Great 延续窗。</div>
+            <div class="meta" id="dsimMontage" style="margin-top:6px;font-family:var(--mono);color:var(--blue);">动作：AM_PBZ_TangBlade_LP1_1 → 下一击顺延 LP1_2</div>
+          </div>
+          <div class="sim-pills" id="dsimPills"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-guard">
+      <div class="video-head">
+        <b>实机演示 02 · 重挡滑步后撤、六连击四段连拼（LP1_1..4）+ 蓝眼精防与破防恢复</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m3_cover_clash.png">
+          <source src="media/m3_demo_rapid_clash_guard.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="12.97" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">12.97s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">1.57s · 强攻重挡 L_InBreak（-160cm CircularOut 滑步后撤）</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.50" data-phase="1.50s · PowerAttack 强攻重挡，L_InBreak 叠加 -160cm 滑步后撤与局部顿帧">1.5s 强攻重挡后撤</button>
+            <button type="button" data-sec="5.35" data-phase="5.35s · 枪兵六连击前 5 击高速连拼，LP1_1 → LP1_2 → LP1_3 → LP1_4 左右无缝交替">5.4s 六连击四段连拼</button>
+            <button type="button" data-sec="7.12" data-phase="7.12s · 第 6 击蓝眼松键点按精防，迸发 290 颗火星并自动衔接绕背鬼步">7.1s 第 6 击蓝眼精防</button>
+            <button type="button" data-sec="11.20" data-phase="11.20s · 低杀气迎击触发 StanceWeak 破防，1.0s 冷却后自动解除并恢复杀气">11.2s 破防与自动复原</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        建议切换 <code>0.25×</code> 慢放观察 <strong>5.4s–7.2s 六连击</strong>：前 5 击长枪高速连刺全部通过预播机制无缝卡在 <code>LP1_1→2→3→4→1</code> 节奏点上，第 6 击蓝眼亮起时松开再点按右键，立刻由持防切入终结精防并衔接自动鬼步。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_power_knockback.png" alt="M3 实机强攻重挡定格画面，唐横刀架住枪兵重刺并触发大幅滑步后撤">
+        </button>
+        <figcaption><strong>实机定格 · 强攻重挡（<code>L_InBreak</code>）：</strong>接触确认后由 <code>UPBZGuardMotionModifier</code> 驱动骨骼局部 <code>-160 cm</code> 缓动后退，靠墙时自动受移动组件碰撞约束而不穿墙。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_guard_break.png" alt="M3 实机杀气归零破防定格画面，主角左下角杀气槽清零并进入 StanceWeak 破防硬直">
+        </button>
+        <figcaption><strong>实机定格 · 杀气耗尽破防（<code>StanceWeak</code>）：</strong>当本次普挡消耗大于等于当前剩余杀气时立刻取消架势技能并播放破防动作，经过 <code>1.0 s</code> 杀气冷却后自动解除破防。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_montage_tang_lp1.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_TangBlade_LP1_1 展示唐刀四段连拼动作与时间轴">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_TangBlade_LP1_1</code>：</strong>主角左格挡起手相位，<code>HitPointDuration</code>、<code>ComboSkip</code>、<code>DodgeAfter</code>、<code>ComboEnd</code> 与 <code>EndureUntil</code> 五个关键时刻均保存在 <code>DA_DeflectSet_TangBlade</code> 的 <code>ReactionTimings</code> 中。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_deflectset_double.png" alt="UE 5.8 DataAsset 编辑器打开 DA_DeflectSet_DoubleBlade 展示 LoopPhaseMontages 四段循环动作列表">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_DeflectSet_DoubleBlade</code>（过滤 <code>Loop</code>）：</strong>双刀同样配置 <code>LP1_1..4</code> 四段循环，但动作反应冷却更短（<code>0.10 s</code> vs 唐刀 <code>0.15 s</code>），配合更快的连拼节奏。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-guard-windows">
+      <summary>PBZDeflectSetDataAsset.cpp (L25–72) &amp; PBZGameplayAbility_Stance.cpp (L121–177) · 30Hz 精防快按衰减、持防扣气与架势捷径重入</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZDeflectSetDataAsset.cpp · L25–72 &amp; AbilitySystem/Abilities/PBZGameplayAbility_Stance.cpp · L121–177</div>
+      <pre><code class="language-cpp">// [PBZDeflectSetDataAsset.cpp] 30Hz 精防窗口与 0.4s 内快按衰减 [1.0, 0.3, 0.0, 0.0]
+void FPBZGuardWindows::Press(const FPBZDeflectRules&amp; Rules, double Now, bool bBroken, float BonusFrames)
+{
+	ClickIndex = Now &gt;= LastClick + Rules.QuickClickCooldown - UE_SMALL_NUMBER ? 0
+		: FMath::Min(ClickIndex + 1, Rules.QuickClickMultipliers.Num());
+	LastClick = Now;
+	const double Duration = ((bBroken ? Rules.BreakPerfectFrames : Rules.PerfectFrames) + BonusFrames)
+		/ double(FMath::Max(1, Rules.LogicFrameRate));
+	NormalUntil = Now + Duration;
+	GreatUntil = -1000.0;
+	const float Scale = Rules.QuickClickMultipliers.IsValidIndex(ClickIndex) ? Rules.QuickClickMultipliers[ClickIndex] : 0.0f;
+	if (Scale &gt; 0.0f) PerfectUntil = Now + Duration * Scale; // 零倍率不覆盖尚在生效的旧窗口
+}
+
+// 精防成功后立即重置快按计数，并开启 0.30s Great 延续窗（后续连击沿用精防计算器）
+void FPBZGuardWindows::ResolvePerfect(double Now)
+{
+	ClickIndex = 0; LastClick = -1000.0; PerfectUntil = -1000.0;
+	NormalUntil = GreatUntil = Now + 0.30;
+}
+
+// 持续持防消耗：精防窗结束后延迟 0.3s 起每秒扣 20 杀气，饰品 Lv1/2/3 分别按 70%/40%/10% 扣减
+float FPBZGuardUpkeep::Tick(const FPBZDeflectRules&amp; Rules, double Now, float Delta, bool bEligible, bool bWaived, int32 Level)
+{
+	if (!bHeld &amp;&amp; ReleasedAt &gt;= 0.0 &amp;&amp; Now &gt;= ReleasedAt + Rules.HoldEnd) ReleasedAt = -1.0;
+	if (!IsActive() || !bEligible || (bHeld ? Now &lt;= PerfectUntil : Now &lt; PerfectUntil)) { StartAt = -1.0; return 0.0f; }
+	if (StartAt &lt; 0.0) StartAt = Now + Rules.HoldStart;
+	if (Now &lt;= StartAt || bWaived) return 0.0f;
+	constexpr float Rates[] = {1.0f, 0.7f, 0.4f, 0.1f};
+	return Delta * Rules.HoldRate * Rates[FMath::Clamp(Level, 0, 3)];
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 04 鬼步绕背、武器弧线与双人夺枪 ==================== -->
+  <section id="ghoststep">
+    <div class="num"><span>04</span> 鬼步绕背、武器弧线与双人夺枪反制</div>
+    <h2>红光与蓝光的终极博弈：三路鬼步分流、互穿绕背与安全夺枪</h2>
+    <p>
+      在高速对决里，只有格挡还不够——面对无法招架的红眼杀招，或者蓝眼精准弹反后的追击良机，角色需要瞬间化影绕到敌方身后反击，甚至徒手夺下长枪兵的武器反刺一击。<code>UPBZGameplayAbility_PerfectDodge</code> 把这两种入口与三条演出路线全部收归同一个技能框架。
+    </p>
+
+    <h3>鬼步的两大入口与原子消费原则</h3>
+    <ul>
+      <li><strong>蓝眼精防自动鬼步</strong>：主角点按精防挡下蓝眼来袭时，无需再按闪避键。<code>UPBZDeflectComponent</code> 会把本次已结算的来袭保存在 <code>PendingDodgeAfter</code> 中，按格挡 Montage 实际播放进度（自动受顿帧影响）等待至衔接点（唐刀四段分别在 <code>454.3 / 564.4 / 587.9 / 715.5 ms</code>，双刀统一在 <code>458.2 ms</code>），到达瞬间以私有标记 <code>bActivatingAfterDeflect</code> 强制激活鬼步。此分支沿用蓝眼精防已结算的绝技充能，不重复发充能或追加反震，且其他敌人的红眼预告仍保留在队列中。</li>
+      <li><strong>红眼 360° 主动鬼步</strong>：面对红眼杀招，玩家只需在来袭窗口（命中前 <code>280 ms</code> 至扫掠结束后 <code>80 ms</code>）内点按闪避键（<code>360°</code> 全向无视角死角，队列中优先选中红眼帧）。关键工程约束是<strong>“先提交、再消费”</strong>：只有 <code>CommitAbility()</code> 成功之后才调用 <code>CommitPerfectDodgeFrame()</code> 标记该次挥击已被闪避；一旦处于破防或无法提交状态，绝不误吞来袭帧，同时保留常规闪避方向。</li>
+    </ul>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · UPBZGameplayAbility_PerfectDodge 三路分流与保护机制</span>
+        <small>① 专用 CounterAbility → 双人夺枪 · ② 匹配方向 → 通用绕背 (LS_1/RS_1..3) · ③ 缺省回退 → 武器专属弧线</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 356" role="img" aria-label="鬼步三路分流与双人夺枪架构图">
+          <defs>
+            <marker id="arr-gsb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-gsr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-gst" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+
+          <!-- Top Gate -->
+          <rect x="200" y="14" width="600" height="58" rx="9" fill="#f3f7ff" stroke="#9ab8ee"/>
+          <text x="500" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#2049b8">UPBZGameplayAbility_PerfectDodge 入口校验与帧选取</text>
+          <text x="500" y="56" text-anchor="middle" font-size="10.4" fill="#4f607a">入口 A：红眼主动闪避（360° 优先红眼） · 入口 B：蓝眼精防衔接点自动触发 · 提交成功才消费帧</text>
+
+          <!-- 3 Branches -->
+          <line x1="330" y1="72" x2="176" y2="104" stroke="#b82925" stroke-width="2" marker-end="url(#arr-gsr)"/>
+          <line x1="500" y1="72" x2="500" y2="104" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-gst)"/>
+          <line x1="670" y1="72" x2="824" y2="104" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-gsb)"/>
+
+          <!-- Branch 1: TakeSpear -->
+          <rect x="16" y="106" width="310" height="156" rx="10" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="171" y="128" text-anchor="middle" font-size="11.8" font-weight="700" fill="#b82925">分支 1 · 双人夺枪反制（TakeSpear）</text>
+          <text x="171" y="146" text-anchor="middle" font-size="10.2" fill="#873030">条件：主动闪避 + 来袭携带 CounterAbilityId</text>
+          <rect x="30" y="158" width="282" height="92" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="42" y="177" font-size="10.3" fill="#142747">• 同步播放主角(BDEx)与枪兵(BDEd)配对动作</text>
+          <text x="42" y="194" font-size="10.3" fill="#142747">• 0.304s 夺枪挂 weapon_l → 1.024s 换 weapon_r</text>
+          <text x="42" y="211" font-size="10.3" fill="#142747">• 1.474s 结算 6.0× 重击，期间收起主角双刀</text>
+          <text x="42" y="228" font-size="10.3" fill="#b82925">• OnDestroy 无条件归还武器并恢复双方碰撞</text>
+          <text x="42" y="243" font-size="9.6" fill="#4f607a">示例：长枪兵 Skill_05 红眼第三击</text>
+
+          <!-- Branch 2: Behind Dodge -->
+          <rect x="344" y="106" width="312" height="156" rx="10" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="500" y="128" text-anchor="middle" font-size="11.8" font-weight="700" fill="#056b5c">分支 2 · 通用近战绕背（LS_1 / RS_1..3）</text>
+          <text x="500" y="146" text-anchor="middle" font-size="10.2" fill="#0e5b50">条件：无专用反制，按来袭方向筛选并避重</text>
+          <rect x="358" y="158" width="284" height="92" rx="6" fill="#fff" stroke="#9dd2c5"/>
+          <text x="370" y="177" font-size="10.3" fill="#142747">• UPBZBehindWarp 固定世界系弧线绕至敌背</text>
+          <text x="370" y="194" font-size="10.3" fill="#142747">• EndGap 20cm (中心距 96cm) + 双方互穿防推挤</text>
+          <text x="370" y="211" font-size="10.3" fill="#142747">• 0.33× 全场慢放 (5 逻辑帧) + 径向模糊 + 烟尘</text>
+          <text x="370" y="228" font-size="10.3" fill="#056b5c">• 到达 EnableInterrupt 解锁输入并续期 0.4s 无敌</text>
+          <text x="370" y="243" font-size="9.6" fill="#4f607a">示例：关刀兵红眼 Skill_02 · 枪兵蓝眼自动衔接</text>
+
+          <!-- Branch 3: Weapon Arc -->
+          <rect x="674" y="106" width="310" height="156" rx="10" fill="#fffaf0" stroke="#d8a34a"/>
+          <text x="829" y="128" text-anchor="middle" font-size="11.8" font-weight="700" fill="#8d490b">分支 3 · 武器专属弧线（PD_L1 / PD_R1）</text>
+          <text x="829" y="146" text-anchor="middle" font-size="10.2" fill="#5e401c">条件：无绕背候选时回退武器自带侧向弧线</text>
+          <rect x="688" y="158" width="282" height="92" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="700" y="177" font-size="10.3" fill="#142747">• 唐刀 100cm 侧弧 (0.3×/0.6×) · 双刀 80cm 侧弧</text>
+          <text x="700" y="194" font-size="10.3" fill="#142747">• 仅对来袭者施加局部慢放，不拖慢其他敌人</text>
+          <text x="700" y="211" font-size="10.3" fill="#142747">• 0s 瞬间拔刀 + GE_DefaultLieInvulnerable 保护</text>
+          <text x="700" y="228" font-size="10.3" fill="#8d490b">• 内置武器专属相机轨道，临崖自动侧移保底</text>
+          <text x="700" y="243" font-size="9.6" fill="#4f607a">动作结束按 PhaseEnd 解除，无提前打断事件</text>
+
+          <!-- Shared Protection & Rewards Bar -->
+          <rect x="16" y="280" width="968" height="62" rx="9" fill="#f4f7fb" stroke="#d1dceb"/>
+          <text x="500" y="302" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">三路共享的防护栈与战斗奖励（提交成功后立刻生效）</text>
+          <text x="500" y="324" text-anchor="middle" font-size="10.4" fill="#4f607a">
+            ① 立刻恢复 400 杀气 · ② 压入 3 级霸体栈（独立来源）· ③ 首次解除主无敌时自动无缝续期 0.4s 闪避免伤 · ④ 主动鬼步预留一次性 TrueShachiDamage 反震，首刀命中原攻方结算
+          </text>
+        </svg>
+      </div>
+    </div>
+
+    <h3>关键工程细节：防反转绕背弧线、双向互穿与三层保护</h3>
+    <p>
+      实现“瞬间擦身绕到敌人背后”有三个极易出 Bug 的物理与动画陷阱，M3 逐一给出了干净的 C++ 方案：
+    </p>
+    <ol>
+      <li><strong>为什么必须自定义 <code>UPBZBehindWarp</code> 而不是直接用内置 <code>SkewWarp</code>？</strong> 绕背动画在后半段会让角色转体 <code>180°</code> 回望敌人。如果位移在骨骼局部空间持续拉伸，转体超过 <code>90°</code> 后剩余位移向量会被翻转成倒退。<code>UPBZBehindWarp::ProcessRootMotion()</code> 直接在<strong>固定世界坐标系</strong>里按 <code>SmoothStep</code> 插值 <code>Origin → TargetLocation</code> 并叠加二次抛物线侧偏 <code>SideOffset * 4 * t * (1 - t)</code>，同时对单帧位移施加 <code>Budget</code> 上限，防止撞墙后松开瞬间猛冲穿墙。</li>
+      <li><strong>双向忽略碰撞与软碰撞绕行</strong>：如果只让主角调用 <code>MoveIgnoreActorAdd(Attacker)</code>，静止敌人的移动组件仍会在胶囊体重叠时把自己推开，导致绕背终点不断漂移。因此在绕背期间，技能同时为攻防双方建立临时互穿关系并让软碰撞跳过这对角色，墙壁与其他敌人照常碰撞，位移结束或中断时在 <code>ClearArc()</code> 中精准撤回。</li>
+      <li><strong>先挂续期、再撤主保护的零空隙免伤</strong>：<code>ReleaseProtection()</code> 在存活状态下会先施加 <code>0.4 s</code> 的 <code>UGameplayEffect_PBZPerfectDodgeLingering</code>，再按句柄移除主效果 <code>ProtectionHandle</code>，确保过渡帧绝不会出现 1 帧免伤空窗；同时仅撤销鬼步自己的 <code>3 级霸体</code>，不影响其他来源的霸体状态。</li>
+    </ol>
+
+    <div class="data-table">
+      <table>
+        <caption>通用近战绕背 4 条动作（<code>LS_1 / RS_1..3</code>）关键时间轴参数<span>单位：Montage 动画秒 · 开场全局慢放 0.33× / 5 逻辑帧 · EndGap 20 cm</span></caption>
+        <thead>
+          <tr><th>动作候选</th><th class="numcol">允许输入缓存</th><th class="numcol">绕背位移结束</th><th class="numcol">反击斩起点</th><th class="numcol">停止自动转向</th><th class="numcol">允许提前打断</th><th class="numcol">额外闪避免伤结束</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong><code>RS_1</code></strong>（右绕背 1）</td><td class="numcol">0.299 s</td><td class="numcol">0.342 s</td><td class="numcol">0.342 s</td><td class="numcol">0.564 s</td><td class="numcol">0.531 s</td><td class="numcol">0.594 s</td></tr>
+          <tr><td><strong><code>RS_2</code></strong>（右绕背 2）</td><td class="numcol">0.719 s</td><td class="numcol">0.865 s</td><td class="numcol">0.865 s</td><td class="numcol">1.009 s</td><td class="numcol">1.055 s</td><td class="numcol">1.233 s</td></tr>
+          <tr><td><strong><code>RS_3</code></strong>（右绕背 3）</td><td class="numcol">0.537 s</td><td class="numcol">0.629 s</td><td class="numcol">0.629 s</td><td class="numcol">0.609 s</td><td class="numcol">0.857 s</td><td class="numcol">0.918 s</td></tr>
+          <tr><td><strong><code>LS_1</code></strong>（左绕背 1）</td><td class="numcol">0.398 s</td><td class="numcol">0.449 s</td><td class="numcol">0.449 s</td><td class="numcol">0.593 s</td><td class="numcol">0.620 s</td><td class="numcol">0.713 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="video-board" id="demo-ghost">
+      <div class="video-head">
+        <b>实机演示 03 · 两条红眼分支同屏对照：长枪兵双人夺枪（TakeSpear）vs 关刀兵通用绕背鬼步</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m3_takespear_steal.png">
+          <source src="media/m3_demo_ghost_takespear.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="12.70" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">12.70s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">3.20s · 长枪兵 Skill_05 红眼第三击 → 主动闪避触发双人夺枪反制</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.50" data-phase="1.50s · 长枪兵 Skill_05 前两击普通刺击先由持防稳稳架住">1.5s 前两击常规架住</button>
+            <button type="button" data-sec="3.20" data-phase="3.20s · 第 3 击红眼闪避命中 CounterAbilityId，瞬间切入双人夺枪（主角收刀，左手夺枪）">3.2s 触发双人夺枪</button>
+            <button type="button" data-sec="4.55" data-phase="4.55s · 长枪换手至 weapon_r 重击结算 6.0× 伤害，随后平稳归还长枪并恢复双刀">4.6s 换手重刺与归还</button>
+            <button type="button" data-sec="9.45" data-phase="9.45s · 关刀兵 Skill_02 红眼无专用反制 → 触发通用绕背鬼步（0.33× 慢放 + 径向模糊 + 烟尘）">9.5s 关刀兵红眼绕背</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        上半段演示携带专用反制的长枪兵红眼：主角在 <code>0.304 s</code> 收起唐刀并将敌方长枪转移至 <code>weapon_l</code>，<code>1.024 s</code> 换至 <code>weapon_r</code> 重击并自动归还；下半段切换至不带专用反制的关刀兵红眼，主动闪避按 <code>Deflect.Direction.M</code> 选出通用绕背鬼步，同时触发 <code>0.33×</code> 全场慢放与全屏径向模糊。
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-ghost-debug">
+      <div class="video-head">
+        <b>3D Debug 演示 04 · UPBZBehindWarp 固定世界系弧线轨迹、双方互穿与 EndGap 20cm 落点</b>
+        <span class="badge-debug">3D DEBUG · pbz.DrawDeflectDebug 1</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m3_debug_ghost_warp.png">
+          <source src="media/m3_debug_ghost_warp.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="9.33" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">9.33s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">1.90s · 唐刀主动闪避关刀兵红眼，地面绘制青色抛物绕背弧线与绿色敌背落点圈</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.90" data-phase="1.90s · 关刀兵红眼来袭进入窗口（赤红预判扇形 + 紫红闪避外圈）">1.9s 红眼闪避窗口</button>
+            <button type="button" data-sec="2.20" data-phase="2.20s · UPBZBehindWarp 绘制青色 18 段弧线轨迹、绿色 96cm 中心距落点与回望箭头">2.2s 唐刀绕背弧线</button>
+            <button type="button" data-sec="6.10" data-phase="6.10s · 切至双刀再次触发绕背，避重策略自动避开上次动作（LastTimeline）">6.1s 双刀避重绕背</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        开启 <code>pbz.DrawDeflectDebug 1</code> 从高位俯视观察：青色 18 段曲线即为 <code>UPBZBehindWarp</code> 实时采样的世界空间侧偏弧线，洋红小球为当前插值采样点，绿色圆环和箭头标出 <code>EndGap = 20 cm</code>（两胶囊中心距 <code>36 + 40 + 20 = 96 cm</code>）的敌背落点与回望朝向。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_takespear_steal.png" alt="M3 实机双人夺枪定格画面，主角右手紧握夺下的红缨长枪，紫衣枪兵空手后仰硬直">
+        </button>
+        <figcaption><strong>实机定格 · 双人夺枪（<code>TakeSpear</code>）：</strong>敌方长枪已切换挂接至主角 <code>weapon_r</code>，主角自有唐刀自动收起，动作完毕或任何打断瞬间都会无条件归还武器。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_guandao_ghost.png" alt="M3 实机关刀兵红眼触发通用绕背鬼步，呈现 0.33 倍慢放、径向模糊与绯红鬼步火星">
+        </button>
+        <figcaption><strong>实机定格 · 通用绕背鬼步：</strong>关刀兵在 <code>0.33×</code> 全局慢放中被定格于半空重劈姿态，画面四周叠加 <code>M_PBZ_GhostRadialBlur</code> 径向模糊与绯红爆发火星。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_montage_takespear.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_Hun_BDEx_Common_TakeSpear_M_01 展示 3.93 秒夺枪动作与 7 个音效通知">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_Hun_BDEx_Common_TakeSpear_M_01</code>：</strong>主角侧 <code>3.93 s</code> 夺枪配对蒙太奇（命名沿用原作配对反制后缀约定：<code>BDEx</code> 为发起反制的主角施术侧，对应枪兵受术侧 <code>BDEd</code>，与常规地面处决的 <code>GEx / GEd</code> 成对对应），配合 <code>FPBZTakeWeaponCounterSpec</code> 驱动夺枪换手与重击结算。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_montage_ghost_ls1.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_TangBlade_PD_LS_1 展示绕背鬼步多轨道通知与刀光音效">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_TangBlade_PD_LS_1</code>：</strong>通用近战左绕背时间轴，集成鬼步分层音效通知、武器刀光窗口与反击斩命中判定窗。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-ghost-warp">
+      <summary>PBZDeflectComponent.cpp (L95–136) &amp; PBZGameplayAbility_PerfectDodge.cpp (L502–534, L954–988) · 固定世界系绕背弧线、三路分流与零空隙保护续期</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZDeflectComponent.cpp · L95–136 &amp; AbilitySystem/Abilities/PBZGameplayAbility_PerfectDodge.cpp · L502–534, L954–988</div>
+      <pre><code class="language-cpp">// [PBZDeflectComponent.cpp] 固定世界坐标系弧线绕背，避免转体 180° 后局部根位移反向
+FTransform UPBZBehindWarp::ProcessRootMotion(const FTransform&amp; InRootMotion, float DeltaSeconds)
+{
+	const auto* Owner = Cast&lt;ACharacter&gt;(GetOwnerComponent()-&gt;GetOwner());
+	if (!Owner || !Owner-&gt;GetMesh()) return InRootMotion;
+	FTransform Result = Super::ProcessRootMotion(InRootMotion, DeltaSeconds);
+	const float Phase = FMath::Clamp(CurrentPosition / EndTime, 0.f, 1.f);
+	const float Progress = FMath::SmoothStep(0.f, 1.f, Phase);
+	const FVector Sample = FMath::Lerp(Origin, GetTargetLocation(), Progress)
+		+ SideOffset * (4.f * Progress * (1.f - Progress));
+	FVector Delta = Sample - Owner-&gt;GetActorLocation();
+	Delta.Z = 0;
+	const double Budget = (1.6 * FVector::Dist2D(Origin, GetTargetLocation()) + 4 * SideOffset.Size2D())
+		* (CurrentPosition - PreviousPosition) / EndTime;
+	FVector Local = Owner-&gt;GetMesh()-&gt;GetComponentQuat().UnrotateVector(Delta.GetClampedToMaxSize(Budget));
+	Result.SetTranslation(Local);
+	return Result;
+}
+
+// [PBZGameplayAbility_PerfectDodge.cpp] 优先分发双人夺枪反制；无专用反制则按方向避重选绕背
+if (DeflectSet &amp;&amp; !DeflectComp-&gt;IsDodgingAfterDeflect() &amp;&amp; !Frame.CounterAbilityId.IsNone())
+{
+	if (const FPBZTakeWeaponCounterSpec* TakeSpec = DeflectSet-&gt;FindTakeWeaponCounter(Frame.CounterAbilityId))
+	{
+		if (!ActivateTakeWeaponCounter(Handle, ActorInfo, ActivationInfo, OwnerChar, DeflectComp, PBZASC, DeflectSet, Frame, *TakeSpec))
+			EndAbility(Handle, ActorInfo, ActivationInfo, false, true);
+		return;
+	}
+}
+
+// 首次解除主保护时：先挂 0.4s 续期子效果，再按句柄移除主效果，彻底消除免伤空窗
+if (auto* ASC = OwnerChar-&gt;GetPBZAbilitySystemComponent(); ASC &amp;&amp; !OwnerChar-&gt;HasStateTag(PBZGameplayTags::CharacterState_Dead))
+{
+	ASC-&gt;ApplyGameplayEffectToSelf(GetDefault&lt;UGameplayEffect_PBZPerfectDodgeLingering&gt;(), 1.0f, ASC-&gt;MakeEffectContext());
+}
+if (auto* ProtectionASC = ProtectionHandle.GetOwningAbilitySystemComponent())
+{
+	ProtectionASC-&gt;RemoveActiveGameplayEffect(ProtectionHandle);
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 05 敌我共用组件：枪兵与关刀兵自动防反 ==================== -->
+  <section id="npc">
+    <div class="num"><span>05</span> 敌我共用防御组件：枪兵与关刀兵自动防反</div>
+    <h2>一套代码服务攻防双方：NPC 怎样零重复实现智能格挡与 Combo 反击</h2>
+    <p>
+      动作游戏里如果为主角写一套格挡、再为每个敌人单独写一套受击招架，不仅维护成本翻倍，双方互相拼刀时还极易出现不同步。<code>CodePBZ</code> 遵循 <strong>敌我共用基类（ADR-02）</strong>原则：<code>APBZNPCCharacter</code> 与 <code>APBZPlayerCharacter</code> 继承同一个 <code>APBZCharacterBase</code>，挂载<strong>完全相同的 <code>UPBZDeflectComponent</code>、<code>UPBZCombatComponent</code> 与 <code>UPBZAbilitySystemComponent</code></strong>。长枪兵与关刀兵只需挂上各自的 <code>DA_DeflectSet_SpearMan</code> / <code>DA_DeflectSet_GuanDao</code> 与 <code>DA_MoveSet_*</code>，就能天然复用 <code>240 ms</code> 预判接收、预播招架、双向火星音效与 2 级格挡霸体。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>流程图 · 紫衣枪兵自动防御（Defence C→D→A→B）、计数门槛与 Combo 反击衔接</span>
+        <small>受冻 &gt; 80% 禁防 · 地面 + 前向 120° 扇形 · 仅 51/145 个标记命中段参与计数 · Combo 节点派发反击</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 286" role="img" aria-label="枪兵自动防御与条件反击流程图">
+          <defs>
+            <marker id="arr-nb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-nt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-nr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Step 1: Gate -->
+          <rect x="16" y="24" width="214" height="154" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="123" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">① 准入条件检查</text>
+          <rect x="28" y="60" width="190" height="106" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="40" y="80" font-size="10.2" fill="#142747">1. 处于地面、非攻击/破防态</text>
+          <text x="40" y="99" font-size="10.2" fill="#142747">2. 攻方位于正前 120° (±60°)</text>
+          <text x="40" y="118" font-size="10.2" fill="#b82925">3. 受冻积累 ≤ 上限 80%</text>
+          <text x="40" y="135" font-size="9.6" fill="#4f607a">(Frost &gt; 800/1000 时直接拒防)</text>
+          <text x="40" y="153" font-size="10.2" fill="#056b5c">4. 距上次格挡 ≥ 0.20s 冷却</text>
+
+          <!-- Step 2: 4-phase loop -->
+          <rect x="256" y="24" width="228" height="154" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="370" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">② 顺序预播四段防御</text>
+          <rect x="270" y="60" width="200" height="44" rx="6" fill="#fff" stroke="#9dd2c5"/>
+          <text x="370" y="79" text-anchor="middle" font-size="10.8" font-weight="700" fill="#056b5c">Defence_C → D → A → B</text>
+          <text x="370" y="96" text-anchor="middle" font-size="9.8" fill="#4f607a">动作结束自动重置回 C 起手</text>
+          <rect x="270" y="114" width="200" height="52" rx="6" fill="#fffaf0" stroke="#e2c286"/>
+          <text x="370" y="133" text-anchor="middle" font-size="10.4" font-weight="700" fill="#8d490b">双向交锋音频与火星</text>
+          <text x="370" y="150" text-anchor="middle" font-size="9.6" fill="#5e401c">按主角 145 个命中窗匹配唐刀/双刀/踢击音</text>
+
+          <!-- Step 3: Counter Gate -->
+          <rect x="510" y="24" width="224" height="154" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="622" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b">③ 精准计数与 GhostTrail 门控</text>
+          <rect x="524" y="60" width="196" height="106" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="536" y="80" font-size="10.2" fill="#142747">• 仅带 Deflect.Bullet 标记的</text>
+          <text x="536" y="96" font-size="10.2" fill="#142747">  51/145 个命中段推进计数</text>
+          <text x="536" y="116" font-size="10.2" fill="#2049b8">• 计数 ≥ 1 时下击触发 NPC 精防</text>
+          <text x="536" y="135" font-size="10.2" fill="#b82925">• 若攻方带 GhostTrail：仅计数</text>
+          <text x="536" y="151" font-size="9.6" fill="#4f607a">  不精防 · 2.0s 无接触清空计数</text>
+
+          <!-- Step 4: Combo Counter -->
+          <rect x="760" y="24" width="224" height="154" rx="10" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="872" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">④ Combo 节点反击出招</text>
+          <rect x="774" y="60" width="196" height="106" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="786" y="81" font-size="10.3" fill="#142747">• 精防成功仅写入 PendingCounter</text>
+          <text x="786" y="100" font-size="10.3" fill="#142747">• 等待防御 Montage 播放至</text>
+          <text x="786" y="116" font-size="10.3" fill="#b82925">  UAnimNotify_PBZSpearCombo</text>
+          <text x="786" y="135" font-size="10.3" fill="#142747">• 下一帧复查状态无误后切出</text>
+          <text x="786" y="153" font-size="10.4" font-weight="700" fill="#2049b8">  HeavyAttack_01 转身重砍！</text>
+
+          <line x1="230" y1="101" x2="254" y2="101" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-nb)"/>
+          <line x1="484" y1="101" x2="508" y2="101" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-nt)"/>
+          <line x1="734" y1="101" x2="758" y2="101" stroke="#b82925" stroke-width="2" marker-end="url(#arr-nr)"/>
+
+          <!-- Bottom: Enemy Attack Lunge & Clamping -->
+          <rect x="16" y="200" width="968" height="72" rx="9" fill="#f4f7fb" stroke="#d1dceb"/>
+          <text x="500" y="222" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">敌兵进攻追击与防贴脸穿模（长枪兵 7 招 18 窗 · 关刀兵 4 招 6 窗）</text>
+          <text x="500" y="244" text-anchor="middle" font-size="10.4" fill="#4f607a">
+            13 段 URootMotionModifier_Scale 分段倍速突进（最高 ×7）+ 2 段平刺附加位移（+50/+100cm）+ 20 段 200~600°/s 跟踪转向 + 115cm 最小交锋间距前向裁切
+          </text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>长枪兵防御四段循环（<code>DA_DeflectSet_SpearMan</code>）与关刀兵（<code>DA_MoveSet_GuanDao</code>）对练配置</caption>
+        <thead>
+          <tr><th>角色与资产</th><th>动作列表</th><th class="numcol">接触点 / Combo 点</th><th>核心行为说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>长枪兵防御循环</strong><br><code>DA_DeflectSet_SpearMan</code></td><td><code>Defence_C → D → A → B</code>（4 条）</td><td class="numcol">0.52–0.70 s / 0.62–0.80 s</td><td>精防触发后绝不抢帧瞬间打断当前格挡，而是等防御动画播到 <code>Combo</code> 衔接点再切出 <code>HeavyAttack_01</code> 反击，保证动作过渡自然</td></tr>
+          <tr><td><strong>长枪兵 7 招进攻</strong><br><code>DA_MoveSet_SpearMan</code></td><td>平刺 01/02、重砍、蓝眼 01/04、六连击 03、红眼 05</td><td class="numcol">共 18 个来袭窗口</td><td>含 14 发 <code>Normal</code>、3 发 <code>BlueEye</code>、1 发 <code>RedEye</code>（附带 <code>TakeSpear</code> 专用反制标签），以及 13 段突进缩放与 20 段追踪转向</td></tr>
+          <tr><td><strong>关刀兵 4 招进攻</strong><br><code>DA_MoveSet_GuanDao</code></td><td><code>Attack_01</code>、<code>Attack_02</code>、<code>Skill_01_Power</code>、<code>Skill_02_RedEye</code></td><td class="numcol">共 6 个来袭窗口</td><td>装配 <code>Weapon.Type.GuanDao</code> 与长刀网格；<code>Skill_02_RedEye</code> 携带 <code>Deflect.Direction.M</code> 且无专用反制，专门用于验证红眼普通绕背鬼步</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout" style="margin-top:14px;">
+      <b>为什么 <code>DA_DeflectSet_SpearMan</code> 是按 <code>C → D → A → B</code> 而不是 <code>A → B → C → D</code> 排列？</b><br>
+      这完全沿用了原作 <code>GA_SpearMan_Stance.DeflectAnimLoop</code> 的原始编排顺序。原作把长枪兵的四段防御时间轴按“先两段大幅度长格挡、再接两段快节奏短格挡，且每段左右交替”设计为 <strong><code>L_Long → R_Long → L_Short → R_Short</code></strong>；而原包里这四个时间轴绑定的底层动画文件名正好依次是 <code>SpearMan_Defence_C</code>（左长）、<code>SpearMan_Defence_D</code>（右长）、<code>SpearMan_Defence_A</code>（左短）、<code>SpearMan_Defence_B</code>（右短），因此在资产列表里呈现为 <code>C → D → A → B</code>。
+    </div>
+
+    <div class="video-board" id="demo-npc">
+      <div class="video-head">
+        <b>实机演示 05 · 枪兵自动防反（C→D→A→B 精防后 Combo 反击）与双刀 Niagara 刀光收尾</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m3_npc_guard_counter.png">
+          <source src="media/m3_demo_npc_guard_counter.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="6.47" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">6.47s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.67s · 枪兵通过共用防御组件预播 Defence_C → D → A → B 招架主角唐刀连斩</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.65" data-phase="0.65s · 枪兵按 C → D → A 顺序预播招架主角攻击，迸发双向交锋火星">0.7s 枪兵顺序招架</button>
+            <button type="button" data-sec="2.05" data-phase="2.05s · 枪兵满计数精防主角，在 Defence_B 的 Combo 点切出 HeavyAttack_01 反击">2.1s 枪兵精防反击</button>
+            <button type="button" data-sec="3.20" data-phase="3.20s · 主角精准弹反枪兵重砍（反震 130 杀气），立刻易武切出双刀追击">3.2s 弹反回击易武</button>
+            <button type="button" data-sec="4.50" data-phase="4.50s · 双刀重连段展示炽红 Niagara 丝带刀光、命中火星与敌方倒梯形掉血拖尾">4.5s 双刀刀光收尾</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        整段攻防互换完全由同一份 <code>UPBZDeflectComponent</code> 驱动：主角进攻 → 枪兵预播 <code>C→D→A→B</code> → 枪兵满计数精防并在 <code>Combo</code> 点反击重砍 → 主角弹反后易武切出双刀打出 Niagara 丝带连斩。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_deflectset_spearman.png" alt="UE 5.8 DataAsset 编辑器打开 DA_DeflectSet_SpearMan 展示 0.2s 冷却、2 级霸体与 Defence C/D/A/B 四段动作">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_DeflectSet_SpearMan</code>：</strong>配置 <code>Weapon.Type.Spear</code>、<code>AnimationCooldown = 0.2</code>、<code>GuardEndureLevel = 2</code> 以及按顺序循环的 <code>Defence_C / D / A / B</code> 四条防御蒙太奇。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_moveset_guandao.png" alt="UE 5.8 DataAsset 编辑器打开 DA_MoveSet_GuanDao 并过滤 MoveTag，展示关刀兵 4 招配置与起手映射">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_MoveSet_GuanDao</code>（过滤 <code>MoveTag</code>）：</strong>关刀兵 4 招数据表（含 <code>Skill_01_Power</code> 与 <code>Skill_02_RedEye</code>）与起手映射，与主角招式共用同一个 <code>UPBZWeaponMoveSetDataAsset</code> 类。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-npc-counter">
+      <summary>PBZDeflectComponent.cpp (L1708–1734 &amp; L1902–1918) · NPC 受冻门控、GhostTrail 限制与 Combo 节点下一帧反击派发</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZDeflectComponent.cpp · L1708–1734 &amp; L1902–1918</div>
+      <pre><code class="language-cpp">// [TryInterceptIncomingMeleeHit] 仅带 Deflect.Bullet 标记的窗口计入 NPC 计数；攻方带 GhostTrail 禁精防但仍计数
+const auto* PlayerHit = bAuto &amp;&amp; Attacker-&gt;IsA&lt;APBZPlayerCharacter&gt;()
+	? DeflectSet-&gt;FindPlayerDeflectHit(SourceMove, Res.BulletIndex) : nullptr;
+const bool bCountNPC = bAuto &amp;&amp; (!Attacker-&gt;IsA&lt;APBZPlayerCharacter&gt;() || (PlayerHit &amp;&amp; PlayerHit-&gt;bTagged));
+const bool bNPCPerfect = bCountNPC &amp;&amp; DeflectSet-&gt;bNPCCanPerfect &amp;&amp; AIDeflectCount &gt;= AIDeflectMaxCount - 2
+	&amp;&amp; !(bPrepared ? bPreparedGhostTrailSource : IsGhostTrailSource(Attacker));
+
+// [NotifySpearCombo] 收到防御蒙太奇的 Combo 通知后，等动画通知分发完毕再在下一帧复查状态并切出反击招式
+void UPBZDeflectComponent::NotifySpearCombo(UAnimMontage* Montage)
+{
+	auto* NPC = Cast&lt;APBZNPCCharacter&gt;(GetOwner());
+	auto* Target = PendingSpearCounter.Get();
+	const auto* Set = GetActiveDeflectSet();
+	auto* Anim = NPC &amp;&amp; NPC-&gt;GetMesh() ? NPC-&gt;GetMesh()-&gt;GetAnimInstance() : nullptr;
+	if (!Target || !Set || !GetWorld() || !Anim || !Montage || !Set-&gt;LoopPhaseMontages.Contains(Montage)
+		|| !Anim-&gt;Montage_IsPlaying(Montage) || !CanAutoGuard(Target, *Set)) return;
+	const uint64 Reaction = ActiveReactionInstanceId;
+	const FGameplayTag Move = Set-&gt;NPCCounterMove;
+	AICounterTimer = GetWorld()-&gt;GetTimerManager().SetTimerForNextTick(
+		FTimerDelegate::CreateWeakLambda(this, [this, Reaction, Move]()
+		{
+			auto* OwnerNPC = Cast&lt;APBZNPCCharacter&gt;(GetOwner());
+			auto* Attacker = Cast&lt;APBZCharacterBase&gt;(PendingSpearCounter.Get());
+			if (Reaction != ActiveReactionInstanceId || !OwnerNPC || !Attacker
+				|| Attacker-&gt;HasStateTag(PBZGameplayTags::CharacterState_Dead)) return;
+			PendingSpearCounter.Reset();
+			if (OwnerNPC-&gt;TriggerAttackMove(Move, Attacker)) { ResetNPCGuard(); ++TotalAICountersTriggered; }
+		}));
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 06 打击感与视听反馈体系 ==================== -->
+  <section id="feedback">
+    <div class="num"><span>06</span> 打击感与多通道视听反馈体系</div>
+    <h2>让每一次刀刃相交都拳拳到肉：顿帧、火星、刀光、径向模糊与音效震动</h2>
+    <p>
+      判定逻辑写对只是及格线，决定玩家“拼刀爽不爽”的是接触瞬间那 <code>100–400 ms</code> 内，<strong>时间缩放、镜头震动、空间粒子、刀光丝带、屏幕后处理、战斗 HUD 与音频震动</strong>六条通道能否精准协同。M3 把这六条通道统一收拢进数据驱动的反馈管线，全部随来袭强度（<code>HitStrength</code>）和格挡结果自动缩放。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · M3 六通道打击感与视听反馈协同管线</span>
+        <small>时间缩放 · 镜头震动与群战倍率 · 7 档火星点光 · Niagara 丝带刀光 · 径向模糊 · 避重音频与双马达震动</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 288" role="img" aria-label="M3 六通道打击感与视听反馈架构图">
+          <rect x="16" y="16" width="308" height="120" rx="9" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="32" y="38" font-size="11.5" font-weight="700" fill="#2049b8">① 时间通道（Hitstop &amp; Slomo）</text>
+          <text x="32" y="58" font-size="10.2" fill="#142747">• 普挡/普通精防：仅交锋双方局部顿帧（3–4 帧）</text>
+          <text x="32" y="76" font-size="10.2" fill="#142747">• 蓝眼终结精防：扩展为全场慢放（不叠乘双方）</text>
+          <text x="32" y="94" font-size="10.2" fill="#142747">• 绕背鬼步：0.33× 全场 5 逻辑帧（Slomo_Heavy）</text>
+          <text x="32" y="112" font-size="10.2" fill="#4f607a">• 武器弧线：仅减速来袭者，ImpactSerial 防误清</text>
+
+          <rect x="346" y="16" width="308" height="120" rx="9" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="362" y="38" font-size="11.5" font-weight="700" fill="#8d490b">② 镜头与后处理通道</text>
+          <text x="362" y="58" font-size="10.2" fill="#142747">• 波形震动：按 4 档受击强度选 ShakeLevel 0–4</text>
+          <text x="362" y="76" font-size="10.2" fill="#142747">• 群战模式：DA_CameraMode_Group 乘 0.5× 震动</text>
+          <text x="362" y="94" font-size="10.2" fill="#142747">• 鬼步镜头：临时覆盖构图目标 + 条件变焦轨</text>
+          <text x="362" y="112" font-size="10.2" fill="#4f607a">• 径向模糊：M_PBZ_GhostRadialBlur 追主角坐标</text>
+
+          <rect x="676" y="16" width="308" height="120" rx="9" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="692" y="38" font-size="11.5" font-weight="700" fill="#b82925">③ 交锋火星与命中特效</text>
+          <text x="692" y="58" font-size="10.2" fill="#142747">• 7 套交锋配置：45 → 290 颗火星 + 动态点光</text>
+          <text x="692" y="76" font-size="10.2" fill="#142747">• 落点三分支：Socket / Line 连线 / WeaponOrigin</text>
+          <text x="692" y="94" font-size="10.2" fill="#142747">• 近战砍肉：SpawnMeleeHitImpact 刀光火星爆发</text>
+          <text x="692" y="112" font-size="10.2" fill="#4f607a">• 独立确定性随机流，绝不污染战斗判定随机数</text>
+
+          <rect x="16" y="154" width="308" height="118" rx="9" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="32" y="176" font-size="11.5" font-weight="700" fill="#056b5c">④ Niagara 刀光与鬼步烟尘</text>
+          <text x="32" y="196" font-size="10.2" fill="#142747">• NS_PBZ_Blade_Basic / Charged 双丝带发射器</text>
+          <text x="32" y="214" font-size="10.2" fill="#142747">• Ink 水墨底带 + Cut 炽红刃光，按手部分离追踪</text>
+          <text x="32" y="232" font-size="10.2" fill="#142747">• 鬼步起步爆发 + 绕背 9 个独立烟雾/滑尘通知</text>
+          <text x="32" y="250" font-size="10.2" fill="#4f607a">• 招式中断即时销毁在途轨迹，不遗留残影</text>
+
+          <rect x="346" y="154" width="308" height="118" rx="9" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="362" y="176" font-size="11.5" font-weight="700" fill="#2049b8">⑤ 音频避重随机与双马达震动</text>
+          <text x="362" y="196" font-size="10.2" fill="#142747">• 265 段战斗录音：交锋 / 鬼步分层 / 挥刀破空</text>
+          <text x="362" y="214" font-size="10.2" fill="#142747">• FPBZGuardSoundHistory 排除最近 1–3 次播放</text>
+          <text x="362" y="232" font-size="10.2" fill="#142747">• 42 组左右马达震动曲线（每 10ms 均方根合成）</text>
+          <text x="362" y="250" font-size="10.2" fill="#4f607a">• bIgnoreTimeDilation = true 防止慢放拉长震动</text>
+
+          <rect x="676" y="154" width="308" height="118" rx="9" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="692" y="176" font-size="11.5" font-weight="700" fill="#8d490b">⑥ 战斗 HUD 与倒梯形敌方血条</text>
+          <text x="692" y="196" font-size="10.2" fill="#142747">• 左下角主角血瓶、血条/杀气条与绝技充能环</text>
+          <text x="692" y="214" font-size="10.2" fill="#142747">• 右下角双武器切换指示与右上角障碍物小雷达</text>
+          <text x="692" y="232" font-size="10.2" fill="#142747">• 敌方头顶对称 45° 倒梯形血条与琥珀金杀气槽</text>
+          <text x="692" y="250" font-size="10.2" fill="#4f607a">• 内置红/金延迟掉血拖尾，直观反馈瞬时破防伤害</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>交锋顿帧（30Hz 逻辑帧 / 倍率 / 震动档位）与 7 档交锋火星点光参数表</caption>
+        <thead>
+          <tr><th>受击强度 / 特效级别</th><th class="numcol">普挡（帧 / 倍率 / 震动）</th><th class="numcol">精防（帧 / 倍率 / 震动）</th><th class="numcol">终结精防（帧 / 倍率 / 震动）</th><th class="numcol">火星数 · 点光半径</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong><code>Normal.Light</code></strong></td><td class="numcol">3 帧 / 0.7× / Lv0</td><td class="numcol">3 帧 / 0.5× / Lv0</td><td class="numcol">3 帧 / 0.5× / Lv2</td><td class="numcol">115 → 153 颗 · 300–1200 cm</td></tr>
+          <tr><td><strong><code>Normal.Middle</code></strong></td><td class="numcol">3 帧 / 0.7× / Lv1</td><td class="numcol">3 帧 / 0.5× / Lv1</td><td class="numcol">3 帧 / 0.5× / Lv3</td><td class="numcol">115 → 153 颗 · 300–1200 cm</td></tr>
+          <tr><td><strong><code>Normal.Heavy</code></strong></td><td class="numcol">4 帧 / 0.5× / Lv2</td><td class="numcol">3 帧 / 0.3× / Lv2</td><td class="numcol">3 帧 / 0.3× / Lv3</td><td class="numcol">130 → 233 颗 · 350–2000 cm</td></tr>
+          <tr><td><strong><code>Launchback.Middle</code></strong></td><td class="numcol">4 帧 / 0.5× / Lv2</td><td class="numcol">3 帧 / 0.3× / Lv2</td><td class="numcol">3 帧 / 0.7× / Lv4</td><td class="numcol">165 → 290 颗 · 350–3000 cm</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>三个让视听反馈更真实的工程细节</h3>
+    <ul>
+      <li><strong>交锋火星落点三分支</strong>：<code>APBZClashBurst::Queue()</code> 按预判提前量选择生成位置——当 <code>ClashLead &gt; 0.1 s</code> 时读取防御武器的 <code>DeflectMiddle</code> 挂点（唐刀局部 Z 约 <code>65.0 cm</code>）；若未能预播或剩余时间过短，则回退到攻防连线公式 <code>D + clamp(|B − D| − 40, 0, 150) · dir + (0, 0, 40)</code>，保证火星始终爆发在双刃相交处而非脚底。</li>
+      <li><strong>音频避重与分层增益</strong>：高速六连拼如果连续两次播到同一段金属撞击音，人耳会立刻觉得机械假硬。<code>FPBZGuardSoundHistory</code> 为每组交锋音记录最近两次播放索引（<code>wAvoidRepeatCount = 2</code>），仅从未播放候选中抽取；鬼步的跑步、衣甲与重挥采用多层混合，各自按 <code>0.65 × 10^(dB / 20)</code> 换算静态增益并独立避重。</li>
+      <li><strong>Niagara 丝带刀光与径向模糊</strong>：<code>NS_PBZ_Blade_Basic</code> / <code>NS_PBZ_Blade_Charged</code> 用 <code>Ink</code>（水墨）与 <code>Cut</code>（炽红）双 Ribbon Emitter 分别驱动刀身外弧与锋刃高光；鬼步起步时的 <code>M_PBZ_GhostRadialBlur</code> 每帧把主角世界位置写入 <code>CenterWP</code>，确保屏幕径向模糊中心始终锁定在角色身上，不随相机偏移跑偏。</li>
+    </ul>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_niagara_trails.png" alt="M3 实机双刀挥斩定格画面：展示炽红与水墨双层 Niagara 丝带刀光、命中火星与敌方倒梯形血条红色掉血拖尾">
+        </button>
+        <figcaption><strong>实机定格 · Niagara 刀光、命中火星与倒梯形敌方血条：</strong>双刀挥斩同时拖出 <code>Ink + Cut</code> 双层丝带，命中瞬间由 <code>SpawnMeleeHitImpact()</code> 迸发红金色火星，敌方头顶对称 45° 倒梯形血条同步出现红色延迟掉血拖尾。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m3_npc_guard_counter.png" alt="M3 实机双向交锋定格画面：枪兵持枪招架主角唐刀劈砍，交锋落点迸发火星">
+        </button>
+        <figcaption><strong>实机定格 · 双向交锋落点与火星：</strong>无论主角格挡枪兵还是枪兵格挡主角，交锋火星、点光、避重音频与手柄震动都走同一套 <code>APBZClashBurst</code> 与 <code>PlayGuardFeedback()</code> 管线。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_niagara_blade.png" alt="UE 5.8 Niagara 编辑器打开 NS_PBZ_Blade_Basic 展示 Ink 与 Cut 双 Ribbon Renderer 发射器结构">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>NS_PBZ_Blade_Basic</code>：</strong>基于 UE 5.8 Niagara 构建的双丝带刀光系统，<code>Ink</code> 与 <code>Cut</code> 两个发射器各司水墨底韵与炽红刃缘，由武器组件按挥刀窗口实时驱动。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m3_mat_ghostblur.png" alt="UE 5.8 材质编辑器打开后处理材质 M_PBZ_GhostRadialBlur 展示 Post Process 域与自定义 HLSL 径向模糊节点">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>M_PBZ_GhostRadialBlur</code>：</strong><code>Post Process</code> 域材质，接收 <code>Intensity</code>、<code>CenterWP</code>、<code>GameSeconds</code> 与湍流贴图 <code>MainTex</code>，驱动鬼步起步时的动态径向模糊冲击。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-feedback">
+      <summary>PBZDeflectFeedback.cpp (L190–255) &amp; PBZClashBurst.cpp (L44–84) · 避重选声、群战震动倍率与交锋落点三分支</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZDeflectFeedback.cpp · L190–255 &amp; Combat/PBZClashBurst.cpp · L44–84</div>
+      <pre><code class="language-cpp">// [PBZDeflectFeedback.cpp] 蓝眼弹反切全局顿帧防双方叠乘；相机震动自动乘群战模式缩放倍率 (0.5x)
+const bool bWorldImpact = Hit.Outcome == EPBZDeflectOutcome::BlueEyeParry &amp;&amp; GetOwner()-&gt;IsA&lt;APBZPlayerCharacter&gt;();
+if (bWorldImpact) { EndLocalImpact(); StartWorldSlow(Set, EWorldSlow::Parry, Impact.Multiplier, Impact.Frames); }
+else { StartLocalImpact(Set, Impact); }
+
+FAddCameraShakeParams Params;
+if (const auto* Rig = GetOwner()-&gt;FindComponentByClass&lt;UPBZCameraComponent&gt;())
+{
+	Params.Scale = Rig-&gt;GetGameplayCameraShakeScale(); // 群战 0.5x，单挑 1.0x
+}
+
+// [PBZClashBurst.cpp] 交锋落点三分支：按预告提前量优先取武器挂点，不足 0.1s 回退攻防连线
+FVector APBZClashBurst::LineLocation(const FVector&amp; Defender, const FVector&amp; Bullet)
+{
+	const FVector Delta = Bullet - Defender;
+	return Defender + Delta.GetSafeNormal() * FMath::Clamp(Delta.Size() - 40., 0., 150.) + FVector::UpVector * 40.;
+}
+if (Result.ClashLead &gt; 0.1f &amp;&amp; Set.ClashSocket != TEXT("DEFLECT_LINE"))
+{
+	const bool bHasSocket = Weapon-&gt;DoesSocketExist(Set.ClashSocket);
+	Result.ClashLocation = (!bHasSocket &amp;&amp; Set.ClashSocketLocations.Num() == 1)
+		? Weapon-&gt;GetComponentTransform().TransformPosition(Set.ClashSocketLocations[0])
+		: Weapon-&gt;GetSocketLocation(Set.ClashSocket);
+	Result.ClashAnchor = bHasSocket ? EPBZClashAnchor::Socket : EPBZClashAnchor::WeaponOrigin;
+}</code></pre>
+    </details>
+
+    <div class="callout" style="margin-top:26px;">
+      <b>下一篇预告（M4）：</b>M3 已经打通了预判式拼刀、精防反震、破防硬直、红眼绕背鬼步与双人夺枪框架。接下来的 M4 将在此基础上推进<strong>八向受击硬直与破霸体分级对比</strong>、<strong><code>ContextualAnimation</code>（情景同步动画）+ <code>MotionWarping</code> 多通道坡度对齐处决</strong>，以及更完整的武器受击与倒地起身交互，敬请期待！
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ 图解教程系列 · M3（预判式拼刀、弹反与鬼步绕背）· UE 5.8</span>
+  <span style="display:flex;gap:18px;">
+    <a href="../m2/">← 上一篇：M2 双武器战斗教程</a>
+    <a href="../">返回教程系列总览</a>
+  </span>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="章节与代码搜索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节、插件名、CVar、招式或 C++ 源码关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="../shared/tutorial.js"></script>
+<script>
+(() => {
+  const sim = document.getElementById('deflect-sim');
+  if (!sim) return;
+
+  const state = {
+    bullet: 'Normal',
+    input: 'TapPerfect',
+    lowShachi: false,
+    talent: true,
+  };
+
+  const render = () => {
+    for (const b of sim.querySelectorAll('.dsim-bullet')) {
+      b.setAttribute('aria-pressed', String(b.dataset.b === state.bullet));
+    }
+    for (const b of sim.querySelectorAll('.dsim-input')) {
+      b.setAttribute('aria-pressed', String(b.dataset.in === state.input));
+    }
+    document.getElementById('dsimLowShachi').setAttribute('aria-pressed', String(state.lowShachi));
+    document.getElementById('dsimTalent').setAttribute('aria-pressed', String(state.talent));
+
+    const shachi = state.lowShachi ? 35 : 400;
+    const isRed = state.bullet === 'RedEyeTake' || state.bullet === 'RedEyeNormal';
+    let outcome = '';
+    let explain = '';
+    let montage = '';
+    const pills = [];
+
+    if (state.input === 'DodgeWindow') {
+      if (state.bullet === 'RedEyeTake') {
+        outcome = 'TakeSpear · 双人夺枪鬼步反制';
+        explain = '长枪兵 Skill_05 第 3 击红眼携带 CounterAbilityId，主动闪避跳过通用鬼步并同步双方夺枪动画（weapon_l → weapon_r → 6.0× 重击），结束后无条件归还武器。';
+        montage = '动作：AM_PBZ_Hun_BDEx_Common_TakeSpear_M_01 + SpearMan_BDEd (3.93s)';
+        pills.push('<span class="badge accent">CounterAbility 优先</span>', '<span class="badge teal">回复 +400 杀气</span>', '<span class="badge gold">霸体 Lv3 + 0.4s 续期</span>');
+      } else if (state.bullet === 'RedEyeNormal') {
+        outcome = 'GhostStep · 通用近战绕背鬼步';
+        explain = '关刀兵红眼 Skill_02 携带 Deflect.Direction.M 且无专用反制：触发 UPBZBehindWarp 绕背（EndGap 20cm）、0.33× 全场慢放与径向模糊，并预留一次 TrueShachiDamage 反震。';
+        montage = '动作：AM_PBZ_TangBlade_PD_LS_1 / RS_1..3（避重随机）';
+        pills.push('<span class="badge teal">0.33× 全场 5 帧慢放</span>', '<span class="badge teal">回复 +400 杀气</span>', '<span class="badge blue">预留 TrueShachi 反震</span>');
+      } else {
+        outcome = 'GhostStep · 主动精准闪避绕背';
+        explain = '在来袭窗口（-280ms ~ +80ms）内 360° 主动闪避同样可触发鬼步绕背，消费该来袭帧、回满杀气并授予 0.4s 闪避免伤续期（若无方向匹配则回退武器侧弧）。';
+        montage = '动作：AM_PBZ_TangBlade_PD_LS_1 / RS_1..3 或 PD_L1/R1';
+        pills.push('<span class="badge teal">360° 闪避生效</span>', '<span class="badge teal">回复 +400 杀气</span>', '<span class="badge gold">绝技充能 0.9×</span>');
+      }
+    } else if (isRed) {
+      outcome = 'UnblockableFail · 红眼不可格挡';
+      explain = 'RedEye 来袭直接绕过普通格挡与精防窗口！即使在命中前 120ms 点按防御仍会全额受击，必须改用“窗口内点按闪避”触发夺枪或鬼步绕背。';
+      montage = '动作：撤销预播格挡 · 进入受击结算（0 格挡收益）';
+      pills.push('<span class="badge accent">不可格挡</span>', '<span class="badge accent">须按闪避应对</span>');
+    } else {
+      const isFresh = state.input === 'TapPerfect';
+      const spamNote = state.input === 'SpamClick' ? '0.4s 内第 3 次快按触发衰减倍率 0.0×（不生成新精防窗），降级按普通格挡结算。' : '';
+      const rawCost = state.bullet === 'PowerAttack' ? 80 : state.bullet === 'BlueEye' ? 60 : 40;
+
+      if (isFresh) {
+        if (state.bullet === 'BlueEye') {
+          outcome = 'BlueEyeParry · 蓝眼弹反 + 自动鬼步';
+          explain = '命中前 120ms 点按命中 8 帧（266.7ms）精防窗：强制打断敌方大招并施加硬直，触发 290 颗终结火星与全场顿帧，并在格挡衔接点（454–716ms）自动切入绕背鬼步！';
+          montage = '动作：LP1 精防 → 衔接点自动切入 PD_LS_1 / RS_1..3（无需再按闪避）';
+          pills.push('<span class="badge blue">290 火星 · 全场顿帧</span>', '<span class="badge teal">自动衔接鬼步</span>');
+          if (state.talent) pills.push('<span class="badge teal">天赋回气 +10</span>');
+          pills.push('<span class="badge gold">反震 1.0× · 充能 0.9×</span>');
+        } else if (state.bullet === 'PowerAttack') {
+          outcome = 'PerfectDeflect (Power) · 强攻精防';
+          explain = '强攻精防仍需承受 0.5× 杀气消耗（约 ' + (rawCost * 0.5) + ' 点），但 bCanBreakTarget = false 保证至少保留 1 点杀气不破防，同时开启 0.30s Great 延续窗。';
+          montage = '动作：AM_PBZ_TangBlade_LP1_1（保底留 1 点杀气）';
+          pills.push('<span class="badge gold">保底留 1 杀气不破防</span>', '<span class="badge blue">3 帧 0.3× 顿帧</span>');
+          if (state.talent) pills.push('<span class="badge teal">天赋回气 +10</span>');
+        } else {
+          outcome = 'PerfectDeflect · 精准弹反';
+          explain = '命中前 120ms 落在 8 帧（266.7ms）精防窗内：零杀气消耗、清零快按衰减计数、授予 0.30s Great 延续窗，并对攻击方施加 1.0× 反震杀气伤害。';
+          montage = '动作：AM_PBZ_TangBlade_LP1_1 → 0.30s 内下击按 Great 结算';
+          pills.push('<span class="badge teal">0 消耗 · 1.0× 反震</span>', '<span class="badge gold">0.30s Great 窗</span>');
+          if (state.talent) pills.push('<span class="badge teal">天赋回气 +10 (2.5%)</span>');
+        }
+      } else {
+        if (shachi <= rawCost) {
+          outcome = 'GuardBreak · 杀气耗尽破防';
+          explain = (spamNote ? spamNote + ' ' : '') + `当前杀气 ${shachi} ≤ 本次普挡消耗 ${rawCost}，立刻取消架势并触发破防硬直，经过 1.0s 杀气恢复冷却后自动解除破防。`;
+          montage = '动作：AM_PBZ_TangBlade_StanceWeak（1.0s 后自动复原）';
+          pills.push('<span class="badge accent">杀气归零破防</span>', '<span class="badge">1.0s 自动恢复</span>');
+        } else if (state.bullet === 'PowerAttack') {
+          outcome = 'PowerAttackGuard · 重击招架退步';
+          explain = (spamNote ? spamNote + ' ' : '') + `扣除 ${rawCost} 杀气（剩余 ${shachi - rawCost}），触发重击招架并由 UPBZGuardMotionModifier 施加 -160cm CircularOut 滑步后撤与 4 帧 0.5× 局部顿帧。`;
+          montage = '动作：AM_PBZ_TangBlade_L_InBreak（-160cm 附加后撤）';
+          pills.push('<span class="badge gold">杀气 -' + rawCost + '</span>', '<span class="badge gold">-160cm 滑步后撤</span>', '<span class="badge">4 帧 0.5× 顿帧</span>');
+        } else if (state.bullet === 'BlueEye') {
+          outcome = 'NormalGuard (Heavy) · 强力持防硬抗蓝眼';
+          explain = (spamNote ? spamNote + ' ' : '') + `按住持防可以挡下蓝眼，但会扣除 ${rawCost} 杀气（剩余 ${shachi - rawCost}）并切入重挡退步动作，无法打断敌人大招也不会触发自动鬼步。`;
+          montage = '动作：AM_PBZ_TangBlade_H_L / H_R（-40/-120cm 退步）';
+          pills.push('<span class="badge gold">杀气 -' + rawCost + '</span>', '<span class="badge">不打断 · 无自动鬼步</span>');
+        } else {
+          outcome = 'NormalGuard · 普通四段连拼';
+          explain = (spamNote ? spamNote + ' ' : '') + `扣除 ${rawCost} 杀气（剩余 ${shachi - rawCost}），对攻方施加 0.5× 反震（保底留 1 点不破敌防），同敌连击时自动顺延 LP1_1 → LP1_2 → LP1_3 → LP1_4。`;
+          montage = '动作：AM_PBZ_TangBlade_LP1_1 → LP1_2 → LP1_3 → LP1_4';
+          pills.push('<span class="badge">杀气 -' + rawCost + '</span>', '<span class="badge">0.5× 反震（留 1 点）</span>', '<span class="badge">3 帧 0.7× 顿帧</span>');
+        }
+      }
+    }
+
+    document.getElementById('dsimOutcome').textContent = outcome;
+    document.getElementById('dsimExplain').textContent = explain;
+    document.getElementById('dsimMontage').textContent = montage;
+    document.getElementById('dsimPills').innerHTML = pills.join('');
+  };
+
+  for (const b of sim.querySelectorAll('.dsim-bullet')) {
+    b.addEventListener('click', () => { state.bullet = b.dataset.b; render(); });
+  }
+  for (const b of sim.querySelectorAll('.dsim-input')) {
+    b.addEventListener('click', () => { state.input = b.dataset.in; render(); });
+  }
+  document.getElementById('dsimLowShachi').addEventListener('click', () => { state.lowShachi = !state.lowShachi; render(); });
+  document.getElementById('dsimTalent').addEventListener('click', () => { state.talent = !state.talent; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

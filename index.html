@@ -21,6 +21,7 @@
       <a href="#spec">教程规范</a>
       <a href="m1/">M1 教程</a>
       <a href="m2/">M2 教程</a>
+      <a href="m3/">M3 教程</a>
     </nav>
     <div class="nav-tools">
       <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
@@ -40,19 +41,19 @@
         每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
       </p>
       <div class="hero-meta">
-        <span class="chip accent">M1 / M2 已发布 · 3C 与双武器战斗</span>
-        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping</span>
-        <span class="chip teal">统一规格持续更新 M3–M5</span>
+        <span class="chip accent">M1 – M3 已发布 · 3C / 双武器连招 / 拼刀鬼步</span>
+        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / Niagara</span>
+        <span class="chip teal">统一规格持续更新 M4–M5</span>
       </div>
       <div class="cfg-index">
         <b>快速入口：</b>
         <a href="m1/">M1 武侠 3C 图解 →</a>
         <a href="m2/">M2 双武器战斗图解 →</a>
-        <a href="m2/#shachi">GAS 杀气机制</a>
-        <a href="m2/#demo-sweeps">刀刃扫掠 3D Debug</a>
-        <a href="m2/#combo-sim">50 招式模拟器</a>
-        <a href="m2/#cloth">20 链 Verlet 布料物理</a>
-        <a href="m2/#locomotion-3c">M2 3C 深化优化</a>
+        <a href="m3/">M3 拼刀与鬼步图解 →</a>
+        <a href="m3/#demo-prehandshake">240ms 预判 3D Debug</a>
+        <a href="m3/#deflect-sim">拼刀鬼步模拟器</a>
+        <a href="m3/#demo-ghost">双人夺枪与红眼鬼步</a>
+        <a href="m3/#demo-npc">枪兵自动防反</a>
       </div>
     </div>
     <div>
@@ -95,14 +96,16 @@
         <a class="hub-cta" href="m2/">打开 M2 完整图解教程 →</a>
       </article>
 
-      <article class="hub-card planned">
+      <article class="hub-card active">
         <div class="hero-meta" style="margin-top:0;">
-          <span class="badge">M3 规划中</span>
+          <span class="badge teal">已发布 · 可在线阅读</span>
+          <span class="badge">M3</span>
         </div>
         <h3 style="margin:4px 0;">M3：预判式拼刀、精准弹反与鬼步绕背</h3>
         <p style="font-size:15px;color:#405572;">
-          围绕 <code>240ms</code> 预判窗口帧通知（<code>ANS_PBZMeleeDeflectBullet</code>）、8 向招架方位与 <code>60° FOV</code>（Field of View，视野角度）连续拼刀特写制作图解与 Debug 判定录屏。
+          完整拆解 <code>240 ms</code> 预判窗口与接触确认两阶段协议、红蓝眼多层次预警光效、30 Hz 逻辑帧精防窗口与快按衰减、四段连拼（<code>LP1_1..4</code>）与 <code>-160 cm</code> 重挡退步、蓝眼自动鬼步与红眼 360° 主动闪避分流（<strong>长枪兵双人夺枪 TakeSpear</strong> vs <strong>关刀兵绕背鬼步 <code>UPBZBehindWarp</code></strong>）、敌我共用防御组件的枪兵自动防反，以及顿帧、火星、<code>Niagara</code> 刀光、径向模糊与左右马达震动反馈（含 5 段实机/3D Debug 视频、12 张 UE 编辑器实拍与拼刀鬼步交互模拟器）。
         </p>
+        <a class="hub-cta" href="m3/">打开 M3 完整图解教程 →</a>
       </article>
 
       <article class="hub-card planned">
@@ -150,6 +153,7 @@
   <span style="display:flex;gap:18px;">
     <a href="m1/">阅读 M1 教程 →</a>
     <a href="m2/">阅读 M2 教程 →</a>
+    <a href="m3/">阅读 M3 教程 →</a>
   </span>
 </footer>
 
