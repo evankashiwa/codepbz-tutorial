@@ -1,6 +1,6 @@
 # CodePBZ 图解教程系列（UE 5.8）
 
-**[在线交互阅读（GitHub Pages）](https://evankashiwa.github.io/codepbz-tutorial/)** · **[M1：基础框架与武侠 3C](https://evankashiwa.github.io/codepbz-tutorial/m1/)** · **[M2：战斗框架、杀气机制与双武器连招](https://evankashiwa.github.io/codepbz-tutorial/m2/)** · **[M3：预判式拼刀、弹反与鬼步绕背](https://evankashiwa.github.io/codepbz-tutorial/m3/)** · **[B站 M1 视频教程](https://www.bilibili.com/video/BV1YkULzzEby/)**
+**[在线交互阅读（GitHub Pages）](https://evankashiwa.github.io/codepbz-tutorial/)** · **[M1：基础框架与武侠 3C](https://evankashiwa.github.io/codepbz-tutorial/m1/)** · **[M2：战斗框架、杀气机制与双武器连招](https://evankashiwa.github.io/codepbz-tutorial/m2/)** · **[M3：预判式拼刀、弹反与鬼步绕背](https://evankashiwa.github.io/codepbz-tutorial/m3/)** · **[B站 M1 视频教程](https://www.bilibili.com/video/BV1YkULzzEby/)** · **[B站 M2 视频教程](https://www.bilibili.com/video/BV1LvUfzPEYv/)** · **[B站 M3 视频教程](https://www.bilibili.com/video/BV1fWSMzaEB4/)**
 
 本仓库存放基于 **Unreal Engine 5.8** 复刻《影之刃零》（`ProjectPBZ`）核心玩法与战斗系统的**系列图解教程**。所有里程碑教程遵循同一套结构规范、可视化设计、UE 编辑器配置实拍与 3D Debug 演示标准（详见 [`TUTORIAL_SPEC.md`](TUTORIAL_SPEC.md)）。
 
@@ -11,8 +11,8 @@
 | 里程碑 | 专题标题 | 核心覆盖内容 | 状态 | 在线入口 |
 | :--- | :--- | :--- | :---: | :--- |
 | **M0 + M1** | 基础框架与武侠 3C 核心实现 | 引擎插件总览、ADR-03 根运动与防模型偏移方案、高速转向移动曲线、7 种优先级朝向模式、双球体软碰撞、三射线防坠落、18 组 Motion Matching（动作匹配）库 + Chooser 路由、分级预输入缓冲、5 曲线软锁与 Tag 优先级相机栈（含 3C：角色/操控/相机全套解析） | **已发布** | [进入 M1 图解](https://evankashiwa.github.io/codepbz-tutorial/m1/) · [B站视频](https://www.bilibili.com/video/BV1YkULzzEby/) |
-| **M2** | 战斗框架、杀气机制与双武器连招 | GAS 杀气机制与扣血扣杀气结算、四阶段 Montage 通知状态机、帧间 4–8 段双刃扫掠判定、双武器 50 招式（149 个命中判定段）派生与易武、空中 0.08×→5.0× 重力下砸、背挂收拔与 20 链纯 C++ Verlet/PBD 布料长发物理，以及 M2 同步完成的 3C 优化（`Orientation/StrideWarping`、距离匹配急停、90°/180° 转向分流与跑动分层拔刀） | **已发布** | [进入 M2 图解](https://evankashiwa.github.io/codepbz-tutorial/m2/) |
-| **M3** | 预判式拼刀、弹反与鬼步绕背 | `240 ms` 预判窗口与接触确认两阶段协议、红蓝眼多层次预警光效、30 Hz 逻辑帧精防与快按衰减、四段连拼（`LP1_1..4`）与 `-160 cm` 重挡附加位移、蓝眼自动鬼步与红眼双分支（长枪兵双人夺枪 `TakeSpear` / 关刀兵通用绕背 `UPBZBehindWarp`）、敌我共用防御组件的枪兵自动防反，以及顿帧、7 档火星点光、`Niagara` 刀光丝带、径向模糊与 265 段避重音效/左右马达震动反馈 | **已发布** | [进入 M3 图解](https://evankashiwa.github.io/codepbz-tutorial/m3/) |
+| **M2** | 战斗框架、杀气机制与双武器连招 | GAS 杀气机制与扣血扣杀气结算、四阶段 Montage 通知状态机、帧间 4–8 段双刃扫掠判定、双武器 50 招式（149 个命中判定段）派生与易武、空中 0.08×→5.0× 重力下砸、背挂收拔与 20 链纯 C++ Verlet/PBD 布料长发物理，以及 M2 同步完成的 3C 优化（`Orientation/StrideWarping`、距离匹配急停、90°/180° 转向分流与跑动分层拔刀） | **已发布** | [进入 M2 图解](https://evankashiwa.github.io/codepbz-tutorial/m2/) · [B站视频](https://www.bilibili.com/video/BV1LvUfzPEYv/) |
+| **M3** | 预判式拼刀、弹反与鬼步绕背 | `240 ms` 预判窗口与接触确认两阶段协议、红蓝眼多层次预警光效、30 Hz 逻辑帧精防与快按衰减、四段连拼（`LP1_1..4`）与 `-160 cm` 重挡附加位移、蓝眼自动鬼步与红眼双分支（长枪兵双人夺枪 `TakeSpear` / 关刀兵通用绕背 `UPBZBehindWarp`）、敌我共用防御组件的枪兵自动防反，以及顿帧、7 档火星点光、`Niagara` 刀光丝带、径向模糊与 265 段避重音效/左右马达震动反馈 | **已发布** | [进入 M3 图解](https://evankashiwa.github.io/codepbz-tutorial/m3/) · [B站视频](https://www.bilibili.com/video/BV1fWSMzaEB4/) |
 | **M4** | 顿帧、破防硬直与双人同步处决 | `ContextualAnimation` + `MotionWarping` 多通道坡度对齐处决 | 规划中 | — |
 | **M5** | 敌我共用基类的枪兵 AI 与群战协同 | `GameplayStateTree` + `SmartObjects` + `TensionMeter` 进攻令牌动态调度 | 规划中 | — |
 
