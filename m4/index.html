@@ -1,0 +1,1680 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>M4 图解教程 · CodePBZ 打击感、霸体对抗、破防与双人坡度处决（UE 5.8）</title>
+<link rel="stylesheet" href="../shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../" title="返回系列总览">
+      <span class="brand-badge">M4</span>
+      CodePBZ 图解教程
+      <span class="sub">受击、霸体与处决</span>
+    </a>
+    <nav class="top-nav" aria-label="章节导航">
+      <a href="#overview">导读</a>
+      <a href="#plugins">01 插件</a>
+      <a href="#slomo">02 顿帧</a>
+      <a href="#hitreact">03 受击霸体</a>
+      <a href="#break">04 破防脱身</a>
+      <a href="#execution">05 同步处决</a>
+      <a href="#cinematic">06 运镜血迹</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="catalogOpen">目录</button>
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ==================== 导读 ==================== -->
+  <div class="intro" id="overview">
+    <div>
+      <div class="eyebrow">MILESTONE 4 · UE 5.8 打击反馈与双人处决实战拆解</div>
+      <h1>受击反馈、霸体对抗与斜坡同步处决：<em>CodePBZ M4</em> 图解教程</h1>
+      <p class="lead">
+        当 M1 的移动与相机、M2 的双武器连招以及 M3 的预判拼刀都已经就位后，动作战斗还缺最后一块决定“拳拳到肉”体感的核心拼图：<strong>命中之后究竟发生了什么</strong>？为什么唐横刀与双刀砍中敌人时的卡肉节奏截然不同？为什么角色在 <code>0.05×</code> 深度顿帧定格时，脊柱与头部依然能平滑后仰回弹而不显得僵死？为什么敌兵处于霸体蓄力时吃轻击只晃不退、吃易武却会被瞬间打断？以及，为什么双人处决在平地与 <code>21°</code> 斜坡上都能严丝合缝贴地，且对山贼和紫衣枪兵自动切出不同处决套路？
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        本篇基于 <strong>Unreal Engine 5.8</strong>（虚幻引擎 5.8，简称 <strong>UE 5.8</strong>），结合 <strong>13 张编辑器实拍面板</strong>、<strong>5 段实机与 3D Debug 可视化录屏</strong>、<strong>6 幅离线 SVG 架构图</strong>、<strong>M4 霸体对抗与处决选池交互模拟器</strong>以及真实 C++ 源码摘录，完整拆解统一时间缩放仲裁、无缩放受击回弹、10 向受击衰减、破防脱身、五变体同步处决、斜坡 <code>MeshZ</code> 贴地与暗红血迹表现。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">141 M4 Montage + 47 山贼 Montage · 5 套同步处决</span>
+        <span class="chip blue">209 项原生 GameplayTags · 15 骨层级 CounterScale</span>
+        <span class="chip teal">21° 斜坡贴地误差 3.67 cm · 24 池暗血贴花</span>
+      </div>
+      <div class="cfg-index">
+        <b>直达关键演示：</b>
+        <a href="#demo-slomo-debug">顿帧、无缩放回弹与霸体 3D Debug</a>
+        <a href="#m4-sim">霸体与处决策略模拟器</a>
+        <a href="#demo-break-escape">破防易伤、击飞倒地与受击脱身</a>
+        <a href="#demo-bandit-exec">山贼双武器处决池与 EndShock</a>
+        <a href="#demo-ramp-steal">21° 斜坡紫衣枪兵夺枪覆写</a>
+        <a href="#demo-exec-debug">斜坡探针与 500cm 冲击波 3D Debug</a>
+        <a href="#cinematic">慢放锁帧运镜与暗血贴花</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_cover_tang_exec.png" alt="CodePBZ M4 实机唐横刀处决山贼定格画面：主角挥刀刺入山贼胸前迸发暗红动脉血雾，两名旁观山贼位于后方 500cm EndShock 范围内，关闭 Debug HUD">
+        </button>
+        <figcaption><code>/Game/Maps/CombatRoom</code> M4 唐横刀处决山贼实机定格（常态关闭左上角 <strong>Debug HUD</strong> 平视调试面板，保留真实战斗界面、胸前暗红血雾喷溅与地面血泊贴花）。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <details style="margin:18px 0 6px;">
+    <summary>常用英文缩写与术语速查（初次阅读可展开参考）</summary>
+    <div class="data-table" style="margin-top:12px;">
+      <table>
+        <thead><tr><th>缩写 / 术语</th><th>英文全称</th><th>中文含义与在本文中的用途</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Slomo / Hitstop</strong></td><td>Slow Motion / Hitstop</td><td>慢放与命中顿帧：通过时间倍率调节制造重击卡肉停顿与处决终结慢动作</td></tr>
+          <tr><td><strong>GAS / ASC / GA / GE</strong></td><td>Gameplay Ability System</td><td>虚幻官方技能系统（GAS）及其技能组件（ASC）、技能实例（GA）与属性效果（GE）</td></tr>
+          <tr><td><strong>Montage / ANS</strong></td><td>AnimMontage / AnimNotifyState</td><td>用于播放招式、受击与处决的动画蒙太奇（Montage）及区间通知状态（ANS）</td></tr>
+          <tr><td><strong>AnimNode / Component Space</strong></td><td>FAnimNode_SkeletalControlBase / Component Space</td><td>运行在动画图表中的程序化骨骼控制节点，在角色骨骼网格组件空间（Component Space）叠加受击回弹与体型缩放</td></tr>
+          <tr><td><strong>Endure / BreakEndure</strong></td><td>Hyper-Armor Level / Armor-Break Level</td><td>霸体等级与破霸体等级：当 <code>ActiveEndureLevel &gt; BreakEndureLevel</code> 且未破防、未击杀时，受击方霸体抗打断</td></tr>
+          <tr><td><strong>HitTremble / ControlRigHit</strong></td><td>Additive Unscaled Bone Recoil</td><td>独立于时间缩放的骨骼受击回弹层：按三次样条包络驱动脊柱与头部平滑后仰回弹</td></tr>
+          <tr><td><strong>FBLRUDM（10 向受击）</strong></td><td>Front/Back × Up/Mid/Down/Left/Right</td><td>将正面与背面各自细分为上/中/下/左/右共 10 个受击方位槽位（<code>FU/FM/FD/FL/FR/BU/BM/BD/BL/BR</code>）</td></tr>
+          <tr><td><strong>DashEscape</strong></td><td>Hitstun Dash Escape</td><td>受击闪避脱困：主角在受击中后段或破防期间按闪避脱离硬直（<code>0.25 s</code> 无敌、<code>0.65 s</code> 冷却）</td></tr>
+          <tr><td><strong>Motion Warping / SkewWarp</strong></td><td>Motion Warping / URootMotionModifier_SkewWarp</td><td>UE 官方根运动变形插件及其倾斜变形修饰器，M4 离线烘焙在处决 Montage 的 <code>MotionWarp</code> 轨道上对齐双人间距与朝向</td></tr>
+          <tr><td><strong>CounterScale</strong></td><td>Hierarchical Execution Bone Counter-Scale</td><td>处决 15 骨体型归一化逆缩放：只对子树根骨骼施加逆向缩放，防止不同体型敌兵处决时动作错位</td></tr>
+          <tr><td><strong>MeshZ 贴坡补偿</strong></td><td>Real-time Slope MeshZ Grounding</td><td>处决期间每帧探测双人脚底地形高度并动态修正 <code>Mesh-&gt;RelativeLocation.Z</code>，使双脚在 <code>21°</code> 斜坡严密贴地</td></tr>
+          <tr><td><strong>EndShock</strong></td><td>Execution End Shockwave</td><td>处决终结一击瞬间以受刑者为中心触发的 <code>500 cm</code> 范围震退冲击波，将旁观敌兵震退</td></tr>
+          <tr><td><strong>Deferred Decal / SubUV</strong></td><td>Deferred Decal / Sub-UV Texture Atlas</td><td>延迟贴花材质与 2×2 子图集坐标偏移，用于在地面与斜坡投影 4 种随机暗红血泊形状</td></tr>
+          <tr><td><strong>VO / SFX / CVar / HUD / NPC</strong></td><td>Voice Over / Sound Effects / Console Variable / Heads-Up Display / Non-Player Character</td><td>受击/死亡人声语音、打击音效、控制台调试变量（如 <code>pbz.DrawHitReactDebug 1</code>）、战斗界面与敌方角色</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- ==================== 总览流水线 ==================== -->
+  <section id="pipeline">
+    <div class="num"><span>OVERVIEW</span> 一次命中到终结处决的完整数据流与 M4 资产规模</div>
+    <h2>从武器扫掠命中到 21° 斜坡处决：M4 五大核心子系统如何串联</h2>
+    <p>
+      在动作游戏工程里，“打击感”并不是单一特效或一段动画，而是<strong>时间缩放、骨骼微动、状态仲裁、镜头运镜、血迹贴花与音频</strong>在毫秒级时间窗内协同发力的结果。<code>CodePBZ M4</code> 将受击反馈与同步处决拆解为 5 个职责清晰的 C++ 子系统，并且延续敌我共用基类（<code>APBZCharacterBase</code>）的设计：主角、紫衣枪兵、关刀兵与新接入的通用小怪<strong>山贼（Bandit）</strong>挂载完全相同的 <code>UPBZHitReactComponent</code> 与 <code>UPBZExecutionComponent</code>，仅靠离线构建的 <code>DataAsset</code>（数据资产）与骨架兼容表切换行为差异。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · CodePBZ M4 受击反馈、霸体对抗与双人坡度处决完整执行流水线</span>
+        <small>扫掠命中 → 统一时间缩放 → 霸体与 10 向受击仲裁 → 破防/低血触发 [E] 处决 → 斜坡对齐、运镜与血迹</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 362" role="img" aria-label="CodePBZ M4 受击反馈、霸体对抗与双人同步处决数据执行流水线">
+          <defs>
+            <marker id="arr-m4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-m4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+            <marker id="arr-m4t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-m4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Col 1: Hit Entry & Slomo -->
+          <rect x="14" y="16" width="218" height="206" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="123" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">① 命中接入与异步顿帧</text>
+          <rect x="28" y="52" width="190" height="68" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="123" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">UPBZSlomoSubsystem</text>
+          <text x="123" y="90" text-anchor="middle" font-size="10.2" fill="#4f607a">按武器查表 DT_Slomo_Tang/Double</text>
+          <text x="123" y="106" text-anchor="middle" font-size="10" fill="#2049b8">Slomo_Hit_New 负值加速回弹 (-0.375)</text>
+
+          <rect x="28" y="132" width="190" height="76" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="123" y="152" text-anchor="middle" font-size="11" font-weight="700" fill="#142747">统一时间缩放仲裁栈</text>
+          <text x="123" y="170" text-anchor="middle" font-size="10.2" fill="#4f607a">Global + PerActor 句柄隔离</text>
+          <text x="123" y="186" text-anchor="middle" font-size="10" fill="#056b5c">同时承接 M3 拼刀/鬼步 &amp; M4 顿帧</text>
+          <text x="123" y="200" text-anchor="middle" font-size="9.6" fill="#4f607a">鬼步反击自动 bOnlyVictim = true</text>
+          <line x1="123" y1="120" x2="123" y2="130" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-m4b)"/>
+
+          <!-- Col 2: Endure & Unscaled Tremble -->
+          <rect x="258" y="16" width="224" height="206" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="370" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b">② 霸体对抗与无缩放回弹</text>
+          <rect x="272" y="52" width="196" height="70" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="370" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#142747">Endure vs BreakEndure</text>
+          <text x="370" y="90" text-anchor="middle" font-size="10.2" fill="#8d490b">Endure &gt; Break 且未破防/击杀 → 抗打断</text>
+          <text x="370" y="106" text-anchor="middle" font-size="10" fill="#4f607a">保留扣血、顿帧、震屏与 1.0× 骨骼回弹</text>
+
+          <rect x="272" y="134" width="196" height="74" rx="7" fill="#fff" stroke="#e4c995"/>
+          <text x="370" y="154" text-anchor="middle" font-size="11" font-weight="700" fill="#142747" class="mono">FAnimNode_PBZHitTremble</text>
+          <text x="370" y="172" text-anchor="middle" font-size="10.2" fill="#4f607a">独立无缩放副 Tick (FApp::GetDeltaTime)</text>
+          <text x="370" y="188" text-anchor="middle" font-size="10" fill="#8d490b">spine_03 → head 刚性公转 + 0.7× 甩头</text>
+          <text x="370" y="202" text-anchor="middle" font-size="9.6" fill="#4f607a">ControlRigHit 5 档平滑样条，顿帧照常演进</text>
+          <line x1="232" y1="114" x2="256" y2="114" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-m4g)"/>
+          <line x1="370" y1="122" x2="370" y2="132" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-m4g)"/>
+
+          <!-- Col 3: 10-way HitReact, Break & DashEscape -->
+          <rect x="508" y="16" width="234" height="206" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="625" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">③ 受击状态机、破防与脱身</text>
+          <rect x="522" y="50" width="206" height="36" rx="5" fill="#fff" stroke="#9dd2c5"/>
+          <text x="625" y="66" text-anchor="middle" font-size="10.5" font-weight="700" fill="#142747">10 向 FBLRUDM + 连续衰减</text>
+          <text x="625" y="80" text-anchor="middle" font-size="9.6" fill="#056b5c">硬直倍率 [0.6, 0.3, 0.01] 防无限连</text>
+
+          <rect x="522" y="92" width="206" height="38" rx="5" fill="#fff2d9" stroke="#e2c286"/>
+          <text x="625" y="109" text-anchor="middle" font-size="10.5" font-weight="700" fill="#8d490b">解耦破防脆弱态（Mob 4.0s 1.5×）</text>
+          <text x="625" y="123" text-anchor="middle" font-size="9.5" fill="#5e401c">开放 CanWeakExecute.Weak / 胸口 [E]</text>
+
+          <rect x="522" y="136" width="206" height="34" rx="5" fill="#eaf1ff" stroke="#9ab8ee"/>
+          <text x="625" y="157" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2049b8">击飞 → 浮空 → 落地 → 0.5s 倒地 → 起身</text>
+
+          <rect x="522" y="176" width="206" height="34" rx="5" fill="#fff" stroke="#056b5c"/>
+          <text x="625" y="197" text-anchor="middle" font-size="10.4" font-weight="700" fill="#056b5c">主角 DashEscape（0.25s 无敌 / 0.65s 冷却）</text>
+          <line x1="482" y1="114" x2="506" y2="114" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-m4t)"/>
+
+          <!-- Col 4: Paired Execution & VFX -->
+          <rect x="768" y="16" width="218" height="206" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="877" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">④ 五变体处决与血迹运镜</text>
+          <rect x="782" y="52" width="190" height="48" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="877" y="70" text-anchor="middle" font-size="10.6" font-weight="700" fill="#b82925">目标策略 + 武器池反重复</text>
+          <text x="877" y="86" text-anchor="middle" font-size="9.6" fill="#4f607a">山贼走唐刀×2/双刀×2 · 枪兵覆写夺枪</text>
+
+          <rect x="782" y="108" width="190" height="48" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="877" y="126" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">21° 斜坡 MeshZ &amp; MotionWarp</text>
+          <text x="877" y="142" text-anchor="middle" font-size="9.6" fill="#4f607a">脚底探针残差 3.67cm · EndShock 500cm</text>
+
+          <rect x="782" y="164" width="190" height="46" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="877" y="182" text-anchor="middle" font-size="10.6" font-weight="700" fill="#b82925">锁帧运镜、暗血喷溅与贴花</text>
+          <text x="877" y="198" text-anchor="middle" font-size="9.6" fill="#4f607a">10 关键帧运镜 · 2×2 SubUV 24 池贴花</text>
+          <line x1="742" y1="114" x2="766" y2="114" stroke="#b82925" stroke-width="2" marker-end="url(#arr-m4r)"/>
+
+          <!-- Bottom Layer: Shared Base & Offline Builders -->
+          <rect x="14" y="244" width="972" height="102" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+          <text x="500" y="266" text-anchor="middle" font-size="11.5" font-weight="700" fill="#142747">敌我共用基础层（APBZCharacterBase 统一挂载）与离线构建管线（零运行时 LoadSynchronous）</text>
+
+          <rect x="30" y="280" width="222" height="52" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="141" y="300" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747" class="mono">UPBZHitReactComponent</text>
+          <text x="141" y="318" text-anchor="middle" font-size="10" fill="#4f607a">霸体对抗 · 10 向受击 · 破防 · 脱身</text>
+
+          <rect x="268" y="280" width="224" height="52" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="380" y="300" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747" class="mono">UPBZExecutionComponent</text>
+          <text x="380" y="318" text-anchor="middle" font-size="10" fill="#4f607a">300/1000cm 检索 · 5 套处决 · 贴坡</text>
+
+          <rect x="508" y="280" width="224" height="52" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="620" y="300" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747" class="mono">PBZHitReactAndExecutionBuilder</text>
+          <text x="620" y="318" text-anchor="middle" font-size="10" fill="#4f607a">141 Montage · Track 1+ Warp · 血迹材质</text>
+
+          <rect x="748" y="280" width="222" height="52" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="859" y="300" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747" class="mono">PBZGenericMobBuilder</text>
+          <text x="859" y="318" text-anchor="middle" font-size="10" fill="#4f607a">山贼 47 Montage · 双向兼容骨架</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        注：图中全部 C++ 运行时类位于 <code>UnrealProject/Source/CodePBZ/</code>，离线构建器位于 <code>CodePBZEditor/Private/Builders/</code>，对应数据资产位于 <code>/Game/PBZ/Combat/</code> 与 <code>/Game/PBZ/Character/</code>。
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>CodePBZ M4 核心资产与系统规模一览<span>所有数据与构建报告 pbz_m4_asset_report.json、pbz_generic_mob_report.json 及实测源码一致</span></caption>
+        <thead>
+          <tr><th>模块域</th><th>核心资产 / 代码位置</th><th>量化规模</th><th>职责说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>统一时间缩放子系统</strong></td><td><code>Combat/PBZSlomoSubsystem.*</code></td><td class="numcol">1 WorldSubsystem</td><td>分层句柄栈统一管理全局慢放与单角色顿帧，同时支持 GameTime（M3）与 RealTime Unscaled（M4）</td></tr>
+          <tr><td><strong>受击回弹与霸体组件</strong></td><td><code>Combat/PBZHitReactComponent.*</code> &amp; <code>Animation/PBZAnimNode_HitTremble.*</code></td><td class="numcol">4 套 HitReactSet</td><td>独立无缩放副 Tick、<code>spine_03 → head</code> 层级回弹、15 骨 <code>CounterScale</code>、霸体对抗、10 向受击、破防与 <code>DashEscape</code></td></tr>
+          <tr><td><strong>双人处决与技能入口</strong></td><td><code>Combat/PBZExecutionComponent.*</code> &amp; <code>Abilities/PBZGameplayAbility_Execution.*</code></td><td class="numcol">5 套 Execution DA</td><td><code>300/1000 cm</code> 检索、目标覆写/武器池反重复、夺枪归鞘、<code>21°</code> 斜坡 <code>MeshZ</code>、<code>EndShock (500 cm)</code> 与安全取消清理</td></tr>
+          <tr><td><strong>离线构建 Montage</strong></td><td><code>/Game/PBZ/Combat/Montages/{HitReact,Execution}/</code></td><td class="numcol">141 M4 + 47 山贼</td><td>130 主角/枪兵受击 + 11 双人处决（烘焙 Track 1+ <code>SkewWarp</code> 与死亡禁用 <code>AutoBlendOut</code>）+ 47 山贼受击/死亡，缺失 0</td></tr>
+          <tr><td><strong>原生状态标签</strong></td><td><code>Core/PBZGameplayTags.cpp</code></td><td class="numcol">209 项（M4 新增 15）</td><td>覆盖 8 项受击阶段标签、<code>DashEscapeOpen</code>、破防/低血可处决、<code>Ability.Executed</code> 与近/远距处决类型</td></tr>
+          <tr><td><strong>暗血材质、运镜与音频</strong></td><td><code>Combat/PBZClashBurst.cpp</code> · <code>Camera/PBZCameraComponent.cpp</code> · <code>/Game/PBZ/Audio/M4/</code></td><td class="numcol">2 血迹材质 · 41 录音</td><td><code>M_PBZ_BloodSpray</code> + 2×2 SubUV <code>M_PBZ_BloodDecal</code>（上限 24 池）、慢放锁帧 10 关键帧运镜与 41 段受击/处决音频</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 01 插件、机制与 15 项新增原生标签 ==================== -->
+  <section id="plugins">
+    <div class="num"><span>01</span> M4 深度运用的 UE 5.8 官方机制与 209 项原生标签</div>
+    <h2>用好引擎原生扩展点：M4 如何组合出零第三方插件的受击与处决架构</h2>
+    <p>
+      M4 延续全工程零第三方战斗插件的路线，把 UE 5.8 官方提供的 <code>UTickableWorldSubsystem</code>（可帧更新世界子系统）、<code>FTickFunction</code> 自定义副 Tick、<code>FAnimNode_SkeletalControlBase</code> 纯 C++ 骨骼控制节点、<code>MotionWarping</code> 离线烘焙通知、<strong>Skeleton 双向骨架兼容</strong>以及 <strong>Deferred Decal（延迟贴花）</strong> 组合成一套高可读、高可测的动作反馈体系；同时清偿了 M3 遗留的 <code>A2</code>（将 140 段主角挥刀刀光离线烘焙至 M2 Montage，删除运行时查表）与 <code>A3-1</code>（时间缩放统一归口）。<code>PBZGameplayTags.cpp</code> 的原生标签也从 194 项扩展到 <strong>209 项</strong>（新增 15 项受击与处决标签）。
+    </p>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_content_combat_assets.png" alt="UE 5.8 编辑器与 Content Browser 展示 /Game/PBZ/Combat 下的 M4 DataAsset 资产，包括 5 套 DA_Execution_* 与 4 套 DA_HitReactSet_*">
+        </button>
+        <figcaption><strong>UE 编辑器 · Content Browser（<code>/Game/PBZ/Combat/</code>）：</strong>集中管理 4 套 <code>DA_HitReactSet_*</code>（唐刀、双刀、枪兵、山贼）与 5 套 <code>DA_Execution_*</code> 数据资产，所有引用均在离线构建阶段完成绑定。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_montage_spear_endure.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_SpearMan_Skill_01_BlueEye 展示 PBZ_Track_3 上离线烘焙的 3 段 PBZ Endure Lv2 霸体区间通知">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_SpearMan_Skill_01_BlueEye</code>：</strong>M4 为长枪兵 7 招与关刀兵 4 招离线写入总计 <strong>19 段</strong>精确的 <code>UANS_PBZEndureWindow</code> 霸体通知（图中 <code>PBZ_Track_3</code> 紫色区间），与 M3 来袭窗并轨驱动。</figcaption>
+      </figure>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>M4 深度落地的 6 组 UE 5.8 官方引擎机制<span>纯 C++ 运行时 + 离线资产构建，不依赖第三方插件</span></caption>
+        <thead>
+          <tr><th>引擎机制 / 插件</th><th>它是干什么的</th><th>UE 里通用怎么用</th><th>CodePBZ M4 里怎么用到了</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong><code>UTickableWorldSubsystem</code></strong><br><span class="badge blue">世界子系统</span></td>
+            <td>随关卡世界自动创建与销毁的单例系统，每帧自动回调 <code>Tick()</code>，无需在关卡手动放置管理器 Actor。</td>
+            <td>常用于全局天气、对象池或战斗导演管理。</td>
+            <td><code>UPBZSlomoSubsystem</code> 接管全工程的全局慢放与逐角色顿帧句柄栈，用 <code>FApp::GetDeltaTime()</code> 推进 RealTime 顿帧，同时兼容 M3 的 GameTime 慢放。</td>
+          </tr>
+          <tr>
+            <td><strong>自定义副 <code>FTickFunction</code></strong><br><span class="badge gold">无缩放更新</span></td>
+            <td>允许单个组件除主 Tick 外额外注册独立 Tick 函数，自定义 TickGroup 与时间推进方式。</td>
+            <td>默认组件只用 <code>PrimaryComponentTick</code>，其传入的 <code>DeltaTime</code> 会被 <code>CustomTimeDilation</code> 缩放。</td>
+            <td><code>UPBZHitReactComponent</code> 关闭主 Tick，注册 <code>FPBZHitReactNoDilationTickFunction</code>，在角色因重顿帧降速到 <code>0.05×</code> 甚至定格时仍以真实帧率驱动 <code>ControlRigHit</code> 骨骼回弹。</td>
+          </tr>
+          <tr>
+            <td><strong><code>FAnimNode_SkeletalControlBase</code></strong><br><span class="badge teal">动画图表节点</span></td>
+            <td>UE 动画系统提供的 Component Space 骨骼控制基类，允许在工作线程直接读写任意骨骼变换。</td>
+            <td>官方 <code>ModifyBone</code>、<code>TwoBoneIK</code> 均继承自该基类，常在 AnimBP（动画蓝图）连线使用。</td>
+            <td>编写纯 C++ 节点 <code>FAnimNode_PBZHitTremble</code>，同时接入主角与 NPC 的 <code>AnimInstanceProxy</code>，一套节点同时完成 <code>spine_03 → head</code> 层级受击回弹与处决 15 骨层级 <code>CounterScale</code>。</td>
+          </tr>
+          <tr>
+            <td><strong><code>MotionWarping</code> 离线烘焙（<code>SkewWarp</code>）</strong><br><span class="badge accent">双人同步对齐</span></td>
+            <td>通过 Montage 上的 <code>UAnimNotifyState_MotionWarping</code> 区间在播放期实时拉伸根运动到达目标点与朝向。</td>
+            <td>由动画师手动在 Montage 编辑器里逐条添加通知状态并填 <code>WarpTargetName</code>。</td>
+            <td><code>PBZHitReactAndExecutionBuilder</code> 在离线阶段自动将全部 11 条处决 Montage 的攻防对齐窗烘焙至 <code>Track 1+</code>（<code>MotionWarp</code> / <code>MotionWarp2</code>），同起点自动换轨避让，运行时每帧刷新 <code>"Execution"</code> 目标。</td>
+          </tr>
+          <tr>
+            <td><strong><code>USkeleton</code> 双向兼容与骨骼重定向模式</strong><br><span class="badge">跨骨架复用</span></td>
+            <td>UE 5 允许不同骨架资产互相注册 <code>CompatibleSkeletons</code>，配合每根骨骼的 <code>TranslationRetargetingMode</code> 直接播放对方 Montage。</td>
+            <td>多用于不同体型人形角色共用一套通用移动或受击动作库。</td>
+            <td><code>PBZGenericMobBuilder</code> 配置 <code>Bandits_Skeleton ↔ SpearMan_Purple_Skeleton</code> 双向兼容，根/武器/IK 骨设 <code>Animation</code>、躯干四肢设 <code>AnimationScaled</code>，让山贼无缝复用全部 4 套主角武器处决受刑动作而不拉扯肢体。</td>
+          </tr>
+          <tr>
+            <td><strong><code>ADecalActor</code>（延迟贴花）+ <code>Masked Unlit</code></strong><br><span class="badge accent">写实血迹渲染</span></td>
+            <td><code>DeferredDecal</code> 材质可直接将 2D 贴图投影贴合到任意静态地面与斜坡；<code>Masked Unlit</code> 材质在动态光照下保持固定饱和度与清晰剪影。</td>
+            <td>常用于弹孔、脚印、地面污渍与卡通/写实喷溅粒子片。</td>
+            <td>离线生成 <code>M_PBZ_BloodSpray</code>（暗红喷溅）与 2×2 SubUV <code>M_PBZ_BloodDecal</code>（<code>#3F0100</code> 暗血泊，世界最多保留 24 枚自动淘汰），并通过 <code>TWeakObjectPtr</code> 缓存材质消除命中瞬间卡顿。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details id="m4-new-tags" style="margin-top:18px;">
+      <summary>展开查看 M4 新增的 15 项原生 GameplayTags 逐项说明（全工程总计 209 项，定义于 PBZGameplayTags.cpp）</summary>
+      <div class="data-table" style="margin-top:12px;">
+        <table>
+          <caption>M4 新增 15 项原生标签的触发时机与读写模块</caption>
+          <thead><tr><th style="width:130px;">分组</th><th style="width:330px;">标签名</th><th>含义与运行时用途</th></tr></thead>
+          <tbody>
+            <tr>
+              <td rowspan="10"><strong>受击与脱身状态</strong><br><span class="badge teal">10 项</span></td>
+              <td><code>CharacterState.Hitreact.Active</code></td>
+              <td>角色正处于受击硬直锁定期；由 <code>SetPhaseTags()</code> 授予，会阻断普通进攻与处决发起，防止受击时抢按处决</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Normal</code></td>
+              <td>轻/中度 10 向受击硬直阶段</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Normal.Heavy</code></td>
+              <td>重度 10 向受击硬直阶段（更长硬直与更晚脱身开启点）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Normal.Knockback</code></td>
+              <td>击退受击阶段（<code>KnockbackLight/Middle/Heavy</code>，含 <code>EndShock</code> 旁观震退）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.LaunchingBack</code></td>
+              <td>击飞起跳与空中滞空（<code>LaunchStart → LaunchLoop</code>）阶段</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Landing</code></td>
+              <td>击飞砸地或击倒落地（<code>LaunchEnd / HitDown</code>）阶段</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Lying</code></td>
+              <td>倒地趴卧阶段（持续 <code>0.5 s</code>，同步授予 <code>CharacterState.Stand.Invulnerable.Lie</code> 保护）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Getup</code></td>
+              <td>倒地起身恢复阶段（撤除倒地无敌，播完后清空受击态）</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.State.Break</code></td>
+              <td>解耦后的破防脆弱态标记：持续完整 <code>BreakDurationSec</code>（敌兵 <code>4.0 s</code> <code>1.5×</code> 易伤），不受 <code>Stand.Break</code> 提前结束影响</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.Hitreact.DashEscapeOpen</code></td>
+              <td>主角受击中后段与破防期间开放的闪避脱困窗口，由 <code>CanTriggerDashEscape()</code> 读取</td>
+            </tr>
+            <tr>
+              <td rowspan="5"><strong>可处决与同步锁</strong><br><span class="badge accent">5 项</span></td>
+              <td><code>CharacterState.CanWeakExecute.Weak</code></td>
+              <td>敌兵破防脆弱期间开放的可处决资格标签，触发胸口猩红 <code>[E]</code> 菱形提示</td>
+            </tr>
+            <tr>
+              <td><code>CharacterState.CanWeakExecute.LowHealth</code></td>
+              <td>敌兵血量降至 <code>≤ 25%</code> 且存活时由 <code>RefreshLowHealthExecuteTag()</code> 自动授予的可处决资格标签</td>
+            </tr>
+            <tr>
+              <td><code>Ability.Executed</code></td>
+              <td>受刑者正被双人处决锁定；阻断外部受击串扰，并令 NPC 延后自动回血复活直至处决结束</td>
+            </tr>
+            <tr>
+              <td><code>Execution.Type.Combat</code></td>
+              <td>近距处决标记（目标位于 <code>SmallSphere 300 cm</code> 内）</td>
+            </tr>
+            <tr>
+              <td><code>Execution.Type.CombatFar</code></td>
+              <td>中远距追击处决标记（目标位于 <code>300–1000 cm</code> 的 <code>FarSphere</code> 内）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== 02 统一时间缩放仲裁与武器异步顿帧 ==================== -->
+  <section id="slomo">
+    <div class="num"><span>02</span> 统一时间缩放仲裁（UPBZSlomoSubsystem）与武器异步顿帧</div>
+    <h2>为什么唐横刀沉重干脆、双刀连斩轻快？句柄栈与负值回弹曲线揭秘</h2>
+    <p>
+      动作游戏开发中最容易失控的全局变量就是时间膨胀（<code>TimeDilation</code>）。如果在拼刀里直接调用 <code>WorldSettings-&gt;SetTimeDilation()</code>，在命中顿帧里又裸写 <code>Actor-&gt;CustomTimeDilation</code>，一旦出现“鬼步全局慢放叠加连招命中顿帧”或“处决中途被外部取消”，角色时间倍率就会永久卡在 <code>0.2×</code> 或把外部调试慢放覆盖掉。
+    </p>
+    <p>
+      M4 新增 <code>UPBZSlomoSubsystem</code>（同时接管 M3 全部格挡/精防/鬼步/夺枪慢放，彻底消除直接裸写），用<strong>双栈句柄仲裁</strong>解决了全部嵌套冲突：
+    </p>
+    <ul>
+      <li><strong>全局栈（<code>GlobalEntries</code>）与逐角色栈（<code>ActorStates</code>）分离</strong>：常规近战命中顿帧只压入攻防双方的 <code>ActorStates</code>（不影响战场其他敌人与场景粒子）；蓝眼弹反、绕背鬼步与处决终结慢放压入 <code>GlobalEntries</code>。每个槽位记录进入前的 <code>BaseDilation</code> 与上帧写入的 <code>AppliedDilation</code>——若发现外部系统（例如录制/调试器）改写了时间倍率，本子系统主动让权而不强行覆写。</li>
+      <li><strong>双时钟模式（GameTime vs RealTime Unscaled）</strong>：M3 招架与鬼步沿用 <code>bUseGameTime = true</code>（保持原有时序）；M4 武器命中顿帧与处决慢放采用 <code>bUseGameTime = false</code>，以未缩放的 <code>FApp::GetDeltaTime()</code> 推进，避免在 <code>0.05×</code> 深度顿帧下定时器被自己拖慢 20 倍。</li>
+      <li><strong>首帧不扣时保护（<code>StartFrame == GFrameCounter</code>）</strong>：由于 <code>UTickableWorldSubsystem::Tick</code> 执行时机晚于角色组件与动画更新，若在创建顿帧的当帧就累加 <code>ElapsedRealSec</code>，会白白吃掉一帧峰值顿帧。判断 <code>E.StartFrame == GFrameCounter</code> 跳过当帧扣时，确保攻防双方从下一帧起完整经历峰值顿帧。</li>
+      <li><strong><code>Slomo_Hit_New</code> 负值回弹曲线</strong>：这不是简单的“先慢后快”线性恢复！在 <code>t = 0.0 → 0.4</code> 维持 <code>1.0 → 0.875</code> 强减速“卡肉”后，曲线在 <code>t = 0.5</code> 陡降至 <strong><code>-0.375</code></strong>——代入公式 <code>Factor = Lerp(1.0, TargetMultiplier, CurveValue)</code>，当 <code>TargetMultiplier = 0.2</code>、<code>CurveValue = -0.375</code> 时，倍率瞬间冲到 <strong><code>1.30×</code></strong> 产生极具弹性的短促挥刀抽离感，随后再在 <code>t = 1.0</code> 平滑归 <code>1.0×</code>。</li>
+      <li><strong>鬼步保护与 <code>A2</code> 刀光离线化</strong>：当攻方正在执行鬼步反击（持有 <code>Ability.Action.PerfectDodge</code>）时，<code>StartMeleeHitSlomo()</code> 自动传入 <code>bOnlyVictim = true</code>，只顿受击方而不扰乱鬼步自身的演出时钟；同时 M4 将 M3 遗留的 140 段主角刀光窗口全部离线烘焙为 M2 Montage 上的 <code>UAnimNotify_PBZWeaponTrail</code>，并写入每发弹道的精确 <code>HitStrength</code>、<code>ExtraFrames</code> 与 <code>5/5</code> 易武 <code>SWT</code> <code>BreakEndureLevel = 3</code>。</li>
+    </ul>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>原理图 · UPBZSlomoSubsystem 双栈句柄仲裁与 Slomo_Hit_New 负值加速回弹曲线</span>
+        <small>Formula: Clamp(BaseRate × Lerp(1.0, TargetMult, Curve(t)), 0.001, 2.0) · 30 Hz 逻辑帧 + ExtraFrames</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="UPBZSlomoSubsystem 双栈时间缩放仲裁与 Slomo_Hit_New 负值回弹曲线图">
+          <defs>
+            <marker id="arr-slb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-slr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Handle Stack Architecture -->
+          <rect x="16" y="18" width="452" height="290" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="242" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#2049b8">UPBZSlomoSubsystem 分层句柄仲裁栈</text>
+
+          <rect x="32" y="58" width="420" height="74" rx="7" fill="#fff" stroke="#9ab8ee"/>
+          <text x="46" y="78" font-size="11" font-weight="700" fill="#b82925">GlobalEntries（世界全局慢放栈 · 取最小值合并）</text>
+          <text x="46" y="96" font-size="10.2" fill="#4f607a">• M3 蓝眼终结弹反 / 鬼步 0.33×（GameTime）</text>
+          <text x="46" y="113" font-size="10.2" fill="#4f607a">• M4 处决双段慢放 0.20× / 0.08×（RealTime Unscaled）</text>
+
+          <rect x="32" y="144" width="420" height="84" rx="7" fill="#fff" stroke="#9dd2c5"/>
+          <text x="46" y="164" font-size="11" font-weight="700" fill="#056b5c">ActorStates[Actor]（逐角色局部顿帧栈 · 同 Tag 洁净替换）</text>
+          <text x="46" y="182" font-size="10.2" fill="#4f607a">• PBZ.MeleeHitstop：按攻方武器表查 Frames + ExtraFrames</text>
+          <text x="46" y="199" font-size="10.2" fill="#4f607a">• 攻方处于 PerfectDodge 时自动设 bOnlyVictim = true</text>
+          <text x="46" y="216" font-size="10.2" fill="#2049b8">• StartFrame == GFrameCounter 首帧免扣时，保峰值完整</text>
+
+          <rect x="32" y="240" width="420" height="54" rx="7" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="46" y="260" font-size="10.6" font-weight="700" fill="#8d490b">外部让权与安全还原守卫（BaseDilation vs AppliedDilation）</text>
+          <text x="46" y="278" font-size="10" fill="#5e401c">退出时仅当当前倍率仍等于 AppliedDilation 才恢复 BaseDilation</text>
+
+          <!-- Right: Slomo_Hit_New Curve Plot -->
+          <rect x="492" y="18" width="492" height="290" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
+          <text x="738" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#142747">Slomo_Hit_New 曲线与实际时间倍率（以唐刀 Middle 0.2× 为例）</text>
+
+          <!-- Axes -->
+          <line x1="566" y1="68" x2="566" y2="266" stroke="#6f8fb9" stroke-width="1.8"/>
+          <line x1="566" y1="210" x2="962" y2="210" stroke="#6f8fb9" stroke-width="1.8" marker-end="url(#arr-slb)"/>
+          <text x="958" y="196" text-anchor="end" font-size="10" fill="#4f607a">归一化进度 Phase (0 → 1)</text>
+
+          <!-- Horizontal reference lines -->
+          <line x1="566" y1="92" x2="946" y2="92" stroke="#d1dceb" stroke-dasharray="4,4"/>
+          <text x="560" y="95" text-anchor="end" font-size="9.6" fill="#2049b8">+1.0</text>
+          <text x="560" y="109" text-anchor="end" font-size="9" fill="#4f607a">0.20× 卡肉</text>
+
+          <text x="560" y="213" text-anchor="end" font-size="9.6" fill="#142747">0.0</text>
+          <text x="560" y="226" text-anchor="end" font-size="9" fill="#4f607a">1.00× 正常</text>
+
+          <line x1="566" y1="255" x2="946" y2="255" stroke="#ecc5c3" stroke-dasharray="4,4"/>
+          <text x="560" y="258" text-anchor="end" font-size="9.6" fill="#b82925">-0.375</text>
+          <text x="560" y="271" text-anchor="end" font-size="9" fill="#b82925">1.30× 回弹</text>
+
+          <!-- Freeze highlight zone -->
+          <rect x="566" y="84" width="150" height="126" fill="#eaf1ff" opacity="0.55"/>
+          <text x="641" y="78" text-anchor="middle" font-size="10" font-weight="700" fill="#2049b8">0.0~0.4 深度顿帧卡肉</text>
+
+          <!-- Rebound highlight zone -->
+          <rect x="716" y="210" width="108" height="52" fill="#fdf0ef" opacity="0.85"/>
+          <text x="772" y="289" text-anchor="middle" font-size="10" font-weight="700" fill="#b82925">t=0.5 负值抽离加速 (1.30×)</text>
+
+          <!-- Cubic Hermite Curve path: (0,1.0)->(0.4,0.875)->(0.5,-0.375)->(1.0,0.0) -->
+          <!-- X: 566 + phase * 376; Y: 210 - val * 118 -->
+          <path d="M 566 92 C 618 94, 682 99, 716 107 C 734 145, 742 243, 754 255 C 792 258, 868 213, 942 210"
+                fill="none" stroke="#b82925" stroke-width="3.2"/>
+
+          <!-- Keyframe dots -->
+          <circle cx="566" cy="92" r="5" fill="#2049b8"/>
+          <circle cx="716" cy="107" r="5" fill="#2049b8"/>
+          <circle cx="754" cy="255" r="5.5" fill="#b82925"/>
+          <circle cx="942" cy="210" r="5" fill="#056b5c"/>
+
+          <text x="574" y="128" font-size="9.6" fill="#142747">(0.0, 1.0)</text>
+          <text x="725" y="106" font-size="9.6" fill="#2049b8">(0.4, 0.875) 断切线</text>
+          <text x="765" y="268" font-size="9.6" font-weight="700" fill="#b82925">(0.5, -0.375)</text>
+          <text x="942" y="232" text-anchor="end" font-size="9.6" fill="#056b5c">(1.0, 0.0)</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        关键设计：<code>Slomo_Hit_New</code> 在 <code>t = 0.4</code> 处设置了断裂切线（<code>LeaveTangent = -12.166</code>），让顿帧从高阻尼状态干脆利落地弹射至 <code>-0.375</code> 加速段再回归正常，这是武侠重劈“砍进肉里再猛地抽刀”手感的核心来源。
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>唐横刀（<code>DT_Slomo_Tang</code>）与双刀（<code>DT_Slomo_Double</code>）命中顿帧查表对照<span>30 Hz 逻辑帧 · 均采用 Slomo_Hit_New 曲线</span></caption>
+        <thead>
+          <tr><th>命中强度档位（<code>HitStrength</code>）</th><th class="numcol">唐横刀（帧数 / 倍率）</th><th class="numcol">双刀（帧数 / 倍率）</th><th>体感差异设计意图</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong><code>Normal.VeryLight</code></strong></td><td class="numcol">2 帧 / 0.40×</td><td class="numcol">0 帧 / 关闭</td><td>双刀高频刮擦零卡顿，保持极速连击流畅度</td></tr>
+          <tr><td><strong><code>Normal.Light</code></strong></td><td class="numcol">3 帧 / 0.40×</td><td class="numcol">3 帧 / 0.70×</td><td>同样 3 帧（<code>100 ms</code>），唐刀更沉，双刀偏轻快</td></tr>
+          <tr><td><strong><code>Normal.Middle</code></strong></td><td class="numcol">4 帧 / 0.20×</td><td class="numcol">4 帧 / 0.50×</td><td>唐刀进入深度卡肉，双刀保持连斩节奏不粘手</td></tr>
+          <tr><td><strong><code>Normal.Heavy</code></strong></td><td class="numcol">6 帧 / 0.10×</td><td class="numcol">5 帧 / 0.20×</td><td>唐刀重劈 <code>200 ms</code> 强定格，双刀重斩干脆利落</td></tr>
+          <tr><td><strong><code>Knockback.Light / Middle</code></strong></td><td class="numcol">4f@0.20× / 6f@0.10×</td><td class="numcol">8f@0.30× / 6f@0.20×</td><td>双刀击退终结拉长至 8 帧凸显爆发收尾</td></tr>
+          <tr><td><strong><code>Knockback.Heavy / Launchback.Heavy</code></strong></td><td class="numcol">6 帧 / 0.05×</td><td class="numcol">8 帧 / 0.10×</td><td>全武器最深停顿（<code>0.05×</code> 接近完全定格），为无缩放骨骼回弹留足展示窗口</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_hitreactset_tang.png" alt="UE 5.8 DataAsset 编辑器打开 DA_HitReactSet_TangBlade 并过滤 Slomo，展示唐横刀 VeryLight 2f@0.4、Light 3f@0.4、Middle 4f@0.2、Heavy 6f@0.1">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_HitReactSet_TangBlade</code>（过滤 <code>Slomo</code>）：</strong>展开 <code>SlomoByStrength</code> 12 项映射，清晰呈现唐横刀偏沉重（<code>0.4× → 0.2× → 0.1×</code>）的顿帧阶梯。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_hitreactset_double.png" alt="UE 5.8 DataAsset 编辑器打开 DA_HitReactSet_DoubleBlade 并过滤 Slomo，展示双刀 VeryLight 关闭、Light 3f@0.7、Middle 4f@0.5、Heavy 5f@0.2">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_HitReactSet_DoubleBlade</code>（过滤 <code>Slomo</code>）：</strong>同一数据结构下，双刀 <code>VeryLight</code> 设为 <code>0 帧</code>关闭，<code>Light/Middle</code> 倍率抬高至 <code>0.7×/0.5×</code>。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-slomo">
+      <summary>PBZSlomoSubsystem.cpp (L31–54 &amp; L218–266) · 负值回弹公式、Slomo_Hit_New 精确切线与武器命中顿帧入口</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZSlomoSubsystem.cpp · L31–54 &amp; L218–266</div>
+      <pre><code class="language-cpp">// 确定性时间缩放公式：CurveValue 为负值时 Factor &gt; 1.0，产生短促加速回弹
+float UPBZSlomoSubsystem::ComputeDilation(float BaseRate, float TargetMultiplier, float CurveValue)
+{
+	const float Factor = FMath::Lerp(1.0f, TargetMultiplier, CurveValue);
+	return FMath::Clamp(BaseRate * Factor, 0.001f, 2.0f);
+}
+
+FRichCurve UPBZSlomoSubsystem::BuildSlomoHitNewCurve()
+{
+	FRichCurve Curve;
+	auto AddKey = [&amp;Curve](float Time, float Value, ERichCurveTangentMode Mode, float Arrive, float Leave)
+	{
+		FRichCurveKey&amp; Key = Curve.GetKey(Curve.AddKey(Time, Value));
+		Key.InterpMode = RCIM_Cubic;
+		Key.TangentMode = Mode;
+		Key.ArriveTangent = Arrive;
+		Key.LeaveTangent = Leave;
+	};
+	AddKey(0.0f,  1.0f,        RCTM_User,  -0.010936f,  -0.010936f);
+	AddKey(0.4f,  0.875f,      RCTM_Break, -0.028449f, -12.166275f); // 断切线瞬间弹射
+	AddKey(0.5f, -0.37500006f, RCTM_User,  -0.015014f,  -0.015014f); // 负值加速抽离段
+	AddKey(1.0f,  0.0f,        RCTM_User,   0.0f,        0.0f);
+	return Curve;
+}
+
+// 武器命中顿帧：叠加弹道 ExtraFrames，鬼步期间自动 bOnlyVictim = true 防止打乱鬼步时钟
+const int32 TotalFrames = FMath::Max(0, Row-&gt;Frames + ExtraFrames);
+const float DurationSec = static_cast&lt;float&gt;(TotalFrames) / static_cast&lt;float&gt;(FMath::Max(1, LogicFrameRate));
+if (IsValid(Victim))
+	bStartedAny |= StartActorSlomo(Victim, Row-&gt;Multiplier, DurationSec, SlomoHitNewCurve, Row-&gt;bUseSlomoDuration, TEXT("PBZ.MeleeHitstop")).IsValid();
+if (!bOnlyVictim &amp;&amp; IsValid(Attacker))
+	bStartedAny |= StartActorSlomo(Attacker, Row-&gt;Multiplier, DurationSec, SlomoHitNewCurve, Row-&gt;bUseSlomoDuration, TEXT("PBZ.MeleeHitstop")).IsValid();</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 03 无缩放受击回弹、霸体对抗与 10 向受击 ==================== -->
+  <section id="hitreact">
+    <div class="num"><span>03</span> 无缩放骨骼回弹、霸体对抗与 10 向受击衰减</div>
+    <h2>定格时不僵硬、霸体吃刀有实感：程序化骨骼回弹与霸体分级仲裁</h2>
+    <p>
+      在重击顿帧把角色动作拉慢到 <code>0.05×</code> 甚至近似定格的 <code>200 ms</code> 里，如果画面完全静止，玩家会误以为掉帧卡顿；而当敌兵处于<strong>霸体蓄力</strong>阶段（例如紫衣枪兵挥枪蓄力 <code>Endure Lv.2</code>）挨了主角一记轻击时，动作不能被打断，但如果敌兵连身体晃动都没有，打击感又会瞬间像砍在空气墙上。
+    </p>
+    <p>
+      <code>CodePBZ M4</code> 通过<strong>无缩放独立副 Tick + 纯 C++ <code>FAnimNode_PBZHitTremble</code> 骨骼节点</strong>一举解决这两个痛点：
+    </p>
+    <ol>
+      <li><strong>为什么必须在独立副 Tick 里用 <code>FApp::GetDeltaTime()</code>？</strong> <code>UPBZHitReactComponent</code> 将默认组件 Tick 设为关闭，专门注册 <code>FPBZHitReactNoDilationTickFunction</code>，在 <code>TG_PrePhysics</code> 阶段始终使用真实帧间隔推进 <code>ControlRigHit_*</code> 三次样条包络（<code>ControlEnvelope × 0.85 + PhysicsEnvelope × 0.15</code>，叠加极轻柔的 <code>4.5 Hz</code> 阻尼随动）。即使角色因顿帧进入 <code>CustomTimeDilation &lt;= 0.15</code>，脊柱与头部依然流畅完成平滑后仰与回位，告别高频鬼畜抖动。</li>
+      <li><strong>如何避免骨骼回弹拉断脖子或方向反了？</strong> 角色 SkeletalMesh（骨骼网格体）存在 <code>-90°</code> Yaw 朝向偏置，因此 <code>TriggerAdditiveTremble()</code> 先通过 <code>Mesh-&gt;GetComponentTransform().InverseTransformVectorNoScale()</code> 把世界空间受击方向精确转换到骨骼组件空间（Component Space），绕 <code>Cross(DirCS, Up)</code> 倾斜，确保永远朝受击反方向后仰；对于主角 <code>spine_03 → head</code> 这种父子链，<code>ComputePrimaryAndEffectorTrembleCS()</code> 先通过 <code>EffectorOrigCS.GetRelativeTransform(PrimaryOrigCS) * OutPrimaryCS</code> 让头部随脊柱<strong>刚性公转</strong>（零颈部拉扯错位），再叠加 <code>0.7×</code> 最短弧甩头旋转。</li>
+      <li><strong>霸体分级对抗（Endure vs BreakEndure）</strong>：角色受击时先执行 <code>ShouldHyperArmorHold(VictimEndure, BreakEndureLevel, bCausedShachiBreak, bKilled)</code>。只有当未破防、未击杀且 <code>VictimEndure &gt; BreakEndureLevel</code> 时霸体抗打断成立——不中断敌方出招，但仍扣血/杀气并叠加 <strong><code>1.0×</code> 完整骨骼回弹 + 顿帧 + 震屏 + 暗血喷溅</strong>；普通轻/中全身受击则控制为克制的 <code>0.28×</code> 叠加冲击（<code>VeryLight</code> 为 <code>0.72×</code>），击飞/倒地/死亡自动抑制以免干扰动捕姿态。</li>
+      <li><strong>10 向受击（<code>FBLRUDM</code>）与连续硬直衰减</strong>：当未触发霸体硬抗时，<code>ClassifyHitDirection10()</code> 结合攻防点积（<code>FrontDot ≥ -0.15</code> 判定正面，<code>|RightDot| &gt; 0.45</code> 判定左右侧）与来袭攻击方向标签（上/下/左/右劈斩）精准路由至 <code>FU/FM/FD/FL/FR/BU/BM/BD/BL/BR</code> 10 个槽位之一；同时连续受击按 <strong><code>[0.6, 0.3, 0.01]</code></strong> 缩短硬直锁定计时（保持蒙太奇 <code>1.0×</code> 原速播放不破坏顿帧手感），杜绝连招把敌人无限定死在原地。</li>
+    </ol>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 无缩放受击回弹层级公转（FAnimNode_PBZHitTremble）与霸体分级对抗矩阵</span>
+        <small>NoDilationTick (真实帧率) → 5 档 ControlRigHit 包络 → spine_03 带动 head 刚性公转 → 霸体抗打断/破霸体分流</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="无缩放骨骼回弹层级公转与霸体对抗架构图">
+          <defs>
+            <marker id="arr-hrb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-hrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+            <marker id="arr-hrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-hrt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Unscaled Tremble Pipeline -->
+          <rect x="16" y="16" width="466" height="292" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="249" y="38" text-anchor="middle" font-size="11.8" font-weight="700" fill="#2049b8">独立无缩放受击回弹管线（Hero &amp; NPC 同构接入）</text>
+
+          <rect x="32" y="54" width="434" height="58" rx="7" fill="#fff" stroke="#9ab8ee"/>
+          <text x="48" y="74" font-size="10.8" font-weight="700" fill="#142747" class="mono">FPBZHitReactNoDilationTickFunction (TG_PrePhysics)</text>
+          <text x="48" y="94" font-size="10.1" fill="#4f607a">始终采样 FApp::GetDeltaTime() → 0.05× 重顿帧下仍按完整刷新率推进样条</text>
+
+          <rect x="32" y="124" width="434" height="66" rx="7" fill="#fffaf0" stroke="#e4c995"/>
+          <text x="48" y="144" font-size="10.8" font-weight="700" fill="#8d490b">5 档 ControlRigHit_* + PhysicsHit_* 合成包络</text>
+          <text x="48" y="162" font-size="10" fill="#5e401c">VeryLight(50,0.3s) · Light(60,0.5s) · Middle(80,0.6s) · Heavy(95,0.7s) · Ultra(120,0.8s)</text>
+          <text x="48" y="179" font-size="9.8" fill="#4f607a">Envelope = Control × 0.85 + Physics × 0.15 · 叠加 6% 4.5Hz 阻尼随动</text>
+
+          <rect x="32" y="202" width="434" height="92" rx="7" fill="#edf8f5" stroke="#9dd2c5"/>
+          <text x="48" y="222" font-size="10.8" font-weight="700" fill="#056b5c" class="mono">FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS</text>
+          <text x="48" y="241" font-size="10.1" fill="#142747">1. 主骨 spine_03（枪兵 spine_04）绕 Cross(HitDirCS, Up) 后仰并平移</text>
+          <text x="48" y="259" font-size="10.1" fill="#142747">2. 效应骨 head 先执行 RelTransform × OutPrimaryCS 刚性公转（零拉颈）</text>
+          <text x="48" y="277" font-size="10.1" fill="#056b5c">3. 再叠加 0.7× 最短弧四元数甩头 · 位于 DefaultSlot 后、ClothDynamics 前</text>
+
+          <line x1="249" y1="112" x2="249" y2="122" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-hrb)"/>
+          <line x1="249" y1="190" x2="249" y2="200" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-hrt)"/>
+
+          <!-- Right: Endure vs BreakEndure Matrix -->
+          <rect x="506" y="16" width="478" height="292" rx="10" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="745" y="38" text-anchor="middle" font-size="11.8" font-weight="700" fill="#8d490b">霸体对抗仲裁（ActiveEndureLevel vs BreakEndureLevel）</text>
+
+          <!-- Decision Box -->
+          <rect x="524" y="54" width="442" height="48" rx="7" fill="#fff" stroke="#d8a34a"/>
+          <text x="745" y="74" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">判定：!bKilled &amp;&amp; !bCausedShachiBreak &amp;&amp; VictimEndure &gt; AttackerBreak</text>
+          <text x="745" y="92" text-anchor="middle" font-size="9.8" fill="#4f607a">主角破霸：轻击=1 · 蓄力重击/反击=2 · 易武 SWT / 鬼步反击 / 绝技 / 处决=3</text>
+
+          <!-- Left Branch: Hold -->
+          <line x1="636" y1="102" x2="636" y2="126" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-hrg)"/>
+          <rect x="524" y="128" width="212" height="164" rx="8" fill="#fff2d9" stroke="#d8a34a"/>
+          <text x="630" y="150" text-anchor="middle" font-size="11" font-weight="700" fill="#8d490b">YES · 霸体抗打断 (Hold)</text>
+          <text x="536" y="172" font-size="10" fill="#142747">• 不取消敌方当前蓄力/大招</text>
+          <text x="536" y="191" font-size="10" fill="#142747">• 照常扣减血量与杀气值</text>
+          <text x="536" y="210" font-size="10" fill="#8d490b">• 触发 1.0× 完整骨骼回弹</text>
+          <text x="536" y="229" font-size="10" fill="#142747">• 保留武器顿帧、震屏与血雾</text>
+          <text x="536" y="254" font-size="9.6" fill="#5e401c">示例：轻击 (1) 砍中枪兵</text>
+          <text x="536" y="270" font-size="9.6" fill="#5e401c">Skill_01 霸体窗 (Endure 2)</text>
+
+          <!-- Right Branch: Break / Interrupt -->
+          <line x1="854" y1="102" x2="854" y2="126" stroke="#b82925" stroke-width="2" marker-end="url(#arr-hrr)"/>
+          <rect x="754" y="128" width="212" height="164" rx="8" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="860" y="150" text-anchor="middle" font-size="11" font-weight="700" fill="#b82925">NO · 打断进受击 (Interrupt)</text>
+          <text x="766" y="172" font-size="10" fill="#142747">• 立即取消攻防技能与预输入</text>
+          <text x="766" y="191" font-size="10" fill="#142747">• 路由：死亡 / 破防 / 击飞 /</text>
+          <text x="766" y="207" font-size="10" fill="#b82925">  10 向 FBLRUDM 受击槽位</text>
+          <text x="766" y="226" font-size="10" fill="#142747">• 连续受击硬直 ×[0.6, 0.3, 0.01]</text>
+          <text x="766" y="254" font-size="9.6" fill="#873030">示例：易武 SWT (3) 或强重 (2)</text>
+          <text x="766" y="270" font-size="9.6" fill="#873030">击碎枪兵 Skill_01 Endure Lv.2</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-slomo-debug">
+      <div class="video-head">
+        <b>3D Debug 演示 01 · 唐刀 vs 双刀顿帧、无缩放回弹矢量、霸体抗打断/击碎与 10 向受击衰减</b>
+        <span class="badge-debug">3D DEBUG · pbz.DrawHitReactDebug 1</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m4_debug_endure_hold.png">
+          <source src="media/m4_debug_slomo_tremble_endure.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="10.20" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">10.20s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.65s · 唐横刀重击触发青色双人顿帧环与品红 spine_04 无缩放回弹矢量</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.65" data-phase="0.65s · 唐横刀重击触发青色顿帧环（0.10×）与品红骨骼回弹矢量">0.7s 唐刀重击顿帧</button>
+            <button type="button" data-sec="2.45" data-phase="2.45s · 切双刀连斩展示轻量 3f@0.70× 顿帧对比">2.5s 双刀轻量顿帧</button>
+            <button type="button" data-sec="3.95" data-phase="3.95s · 枪兵 Skill_01 金色 Endure Lv.2 盾环抗住轻击，触发金色 Hold 球与完整 1.0× 回弹">4.0s 霸体抗打断 Hold</button>
+            <button type="button" data-sec="5.80" data-phase="5.80s · 易武 SWT（Break=3 ≥ Endure=2）击碎枪兵霸体并爆发猩红碎片线">5.8s 易武击碎霸体</button>
+            <button type="button" data-sec="7.35" data-phase="7.35s · 山贼连续 4 向 10 向受击（FM→FL→FR→BU），脚底衰减弧从绿缩至橙红">7.4s 10 向受击衰减</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        开启 <code>pbz.DrawHitReactDebug 1</code> 建议用 <code>0.25×</code> 观察 <strong>3.95s 霸体抗打断</strong>：枪兵腰腹高亮金色 <code>Endure Lv.2</code> 盾环，轻击命中瞬间脚底亮起青色顿帧环、受击点亮起金色球体、背部伸出琥珀金 <code>ControlRigHit</code> 回弹箭头，但枪兵举枪蓄力动作丝毫未被中断；直到 <strong>5.80s</strong> 易武 <code>SWT</code> 才将其打断。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_debug_endure_hold.png" alt="M4 3D Debug 霸体抗打断定格画面：枪兵亮起金色 Endure Lv.2 躯干盾环，主角轻击命中后双方脚底出现青色顿帧环且枪兵背部弹出琥珀金无缩放骨骼回弹矢量，蓄力不中断">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 霸体抗打断（<code>Endure 2 &gt; Break 1</code>）：</strong>金色躯干盾环代表活跃霸体，双人脚底青环为同步顿帧，枪兵背后伸出的金色矢量即无缩放 <code>ControlRigHit</code> 完整 <code>1.0×</code> 躯干回弹。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_debug_dir10.png" alt="M4 3D Debug 10 向受击与连续衰减定格画面：山贼受到右前向青色箭头的 FR 受击，背部弹出脊柱回弹矢量，脚底橙色弧线标示连续受击衰减至 0.30×">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 10 向受击（<code>FR</code>）与连续硬直衰减：</strong>山贼胸侧青色箭头为右前向来袭，脚底橙色残弧直观表示连续第 3 击硬直倍率已衰减至 <code>0.30×</code>（第 4 击将压至 <code>0.01×</code>）。</figcaption>
+      </figure>
+    </div>
+
+    <!-- Interactive M4 Simulator -->
+    <div class="board" id="m4-sim">
+      <div class="figurehead">
+        <span>交互模拟器 · M4 霸体对抗、顿帧、10 向受击与五变体处决策略模拟器</span>
+        <small>在“受击与霸体仲裁”和“处决选池与斜坡策略”两种模式间切换，实时查看引擎结算结果</small>
+      </div>
+      <div class="sim-box">
+        <div class="sim-controls">
+          <strong style="font-size:14px;color:var(--ink-2);">模拟场景：</strong>
+          <div class="sim-group" role="group" aria-label="选择模拟模式">
+            <button type="button" class="m4sim-mode" data-mode="hit" aria-pressed="true">① 受击、顿帧与霸体对抗</button>
+            <button type="button" class="m4sim-mode" data-mode="exec" aria-pressed="false">② 五变体处决选池与斜坡策略</button>
+          </div>
+        </div>
+
+        <!-- Mode 1 Controls: Hit & Endure -->
+        <div id="m4simHitControls" style="display:grid;gap:12px;">
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">攻方武器：</strong>
+            <div class="sim-group" role="group" aria-label="选择攻方武器">
+              <button type="button" class="m4sim-wpn" data-w="Tang" aria-pressed="true">唐横刀 (DT_Slomo_Tang)</button>
+              <button type="button" class="m4sim-wpn" data-w="Double" aria-pressed="false">双刀 (DT_Slomo_Double)</button>
+            </div>
+            <strong style="font-size:14px;color:var(--ink-2);">招式强度与破霸等级：</strong>
+            <div class="sim-group" role="group" aria-label="选择招式与破霸体等级">
+              <button type="button" class="m4sim-atk" data-a="Light" aria-pressed="true">轻击 (Light / Break 1)</button>
+              <button type="button" class="m4sim-atk" data-a="Heavy" aria-pressed="false">蓄力重击 (Heavy / Break 2)</button>
+              <button type="button" class="m4sim-atk" data-a="SWT" aria-pressed="false">易武 SWT (Middle / Break 3)</button>
+              <button type="button" class="m4sim-atk" data-a="Launch" aria-pressed="false">击飞终结 (LaunchHeavy / Break 3)</button>
+            </div>
+          </div>
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">受方霸体：</strong>
+            <div class="sim-group" role="group" aria-label="选择受方当前霸体等级">
+              <button type="button" class="m4sim-endure" data-e="0" aria-pressed="false">无霸体 (Lv.0)</button>
+              <button type="button" class="m4sim-endure" data-e="2" aria-pressed="true">枪兵技能窗 (Endure Lv.2)</button>
+              <button type="button" class="m4sim-endure" data-e="3" aria-pressed="false">闪步强霸体 (Endure Lv.3)</button>
+            </div>
+            <strong style="font-size:14px;color:var(--ink-2);">连击次序：</strong>
+            <div class="sim-group" role="group" aria-label="选择连续受击次数">
+              <button type="button" class="m4sim-chain" data-c="1" aria-pressed="true">第 1 击</button>
+              <button type="button" class="m4sim-chain" data-c="2" aria-pressed="false">第 2 击</button>
+              <button type="button" class="m4sim-chain" data-c="3" aria-pressed="false">第 3 击</button>
+              <button type="button" class="m4sim-chain" data-c="4" aria-pressed="false">第 4 击+</button>
+            </div>
+            <button type="button" class="sim-toggle" id="m4simShachiBreak" aria-pressed="false">本击触发杀气破防</button>
+          </div>
+        </div>
+
+        <!-- Mode 2 Controls: Execution Policy -->
+        <div id="m4simExecControls" style="display:none;gap:12px;">
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">主角姿态：</strong>
+            <div class="sim-group" role="group" aria-label="选择主角当前武器姿态">
+              <button type="button" class="m4sim-att" data-att="Tang" aria-pressed="true">持唐横刀</button>
+              <button type="button" class="m4sim-att" data-att="Double" aria-pressed="false">持双刀</button>
+              <button type="button" class="m4sim-att" data-att="Unarmed" aria-pressed="false">空手收刀态</button>
+            </div>
+            <strong style="font-size:14px;color:var(--ink-2);">处决目标：</strong>
+            <div class="sim-group" role="group" aria-label="选择目标类型">
+              <button type="button" class="m4sim-tgt" data-tgt="Bandit" aria-pressed="true">通用山贼 (TargetAnims=[])</button>
+              <button type="button" class="m4sim-tgt" data-tgt="SpearMan" aria-pressed="false">紫衣枪兵 (OwnReplaces=true)</button>
+            </div>
+          </div>
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">地形坡度：</strong>
+            <div class="sim-group" role="group" aria-label="选择地形坡度">
+              <button type="button" class="m4sim-slope" data-s="Flat" aria-pressed="true">平地 (0°)</button>
+              <button type="button" class="m4sim-slope" data-s="Ramp21" aria-pressed="false">靶场斜坡 (21°)</button>
+            </div>
+            <button type="button" class="sim-toggle" id="m4simPrevVar" aria-pressed="false">上次已播变体 01（触发反重复）</button>
+            <button type="button" class="sim-toggle" id="m4simHeroHitstun" aria-pressed="false">主角正处于受击硬直</button>
+          </div>
+        </div>
+
+        <div class="sim-output">
+          <div>
+            <b class="db" id="m4simOutcome">HyperArmorHold · 霸体抗打断</b>
+            <div class="meta" id="m4simExplain"></div>
+            <div class="meta" id="m4simDetail" style="margin-top:6px;font-family:var(--mono);color:var(--blue);"></div>
+          </div>
+          <div class="sim-pills" id="m4simPills"></div>
+        </div>
+      </div>
+    </div>
+
+    <details class="source" id="src-tremble-endure">
+      <summary>PBZAnimNode_HitTremble.cpp (L102–137) &amp; PBZHitReactComponent.cpp (L90–137) · 头部随脊柱刚性公转、Component Space 回弹与霸体仲裁</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Animation/PBZAnimNode_HitTremble.cpp · L102–137 &amp; Combat/PBZHitReactComponent.cpp · L90–137</div>
+      <pre><code class="language-cpp">// [PBZAnimNode_HitTremble.cpp] 子骨骼(head)先随主骨(spine_03)刚性公转，再叠加 0.7× 最短弧甩头
+void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
+	const FTransform&amp; PrimaryOrigCS, const FTransform&amp; EffectorOrigCS, bool bEffectorIsDescendant,
+	const FRotator&amp; PrimaryDeltaRotCS, const FVector&amp; PrimaryDeltaTransCS, float EffectorMult,
+	FTransform&amp; OutPrimaryCS, FTransform&amp; OutEffectorCS)
+{
+	OutPrimaryCS = PrimaryOrigCS;
+	const FQuat PrimaryDeltaQ = PrimaryDeltaRotCS.Quaternion().GetNormalized();
+	OutPrimaryCS.SetRotation((PrimaryDeltaQ * OutPrimaryCS.GetRotation()).GetNormalized());
+	OutPrimaryCS.AddToTranslation(PrimaryDeltaTransCS);
+
+	if (bEffectorIsDescendant)
+	{
+		const FTransform EffectorRelPrimary = EffectorOrigCS.GetRelativeTransform(PrimaryOrigCS);
+		OutEffectorCS = EffectorRelPrimary * OutPrimaryCS; // 保持精确颈长，零拉扯错位
+		if (!FMath::IsNearlyZero(EffectorMult))
+		{
+			const FQuat EffectorDeltaQ = ScaleQuaternionShortestArc(PrimaryDeltaQ, EffectorMult);
+			OutEffectorCS.SetRotation((EffectorDeltaQ * OutEffectorCS.GetRotation()).GetNormalized());
+		}
+	}
+}
+
+// [PBZHitReactComponent.cpp] 霸体抗打断与连续受击硬直衰减 [0.6, 0.3, 0.01]
+bool UPBZHitReactComponent::ShouldHyperArmorHold(
+	int32 VictimActiveEndureLevel, int32 AttackerBreakEndureLevel, bool bCausedShachiBreak, bool bKilled)
+{
+	if (bCausedShachiBreak || bKilled) return false;
+	return VictimActiveEndureLevel &gt; AttackerBreakEndureLevel;
+}
+
+float UPBZHitReactComponent::ComputeContinuousDurationMultiplier(int32 ConsecutiveHitCount, const TArray&lt;float&gt;&amp; Multipliers)
+{
+	if (ConsecutiveHitCount &lt;= 1 || Multipliers.IsEmpty()) return 1.0f;
+	const int32 Idx = FMath::Clamp(ConsecutiveHitCount - 2, 0, Multipliers.Num() - 1);
+	return FMath::Clamp(Multipliers[Idx], 0.01f, 1.0f);
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 04 破防脆弱态、击飞倒地起身与受击脱身 ==================== -->
+  <section id="break">
+    <div class="num"><span>04</span> 解耦破防脆弱态、击飞倒地起身与受击闪避脱困（DashEscape）</div>
+    <h2>为什么破防后易伤不能随硬直一起消失？完整受击状态机与安全脱身门控</h2>
+    <p>
+      在高速动作战斗中，如果“失衡硬直”和“破防脆弱窗口”绑死在同一个标签（<code>CharacterState.Stand.Break</code>）上，马上会出现两个严重体验问题：第一，M3 已经约定主角杀气归零后经 <code>1.0 s</code> 冷却自动解除 <code>Stand.Break</code>（否则按住防御键无法平滑恢复架势）；第二，敌兵破防硬直动作往往只有 <code>1.2–1.6 s</code>，如果动作播完就立刻撤掉 <code>1.5×</code> 易伤和 <code>CanWeakExecute.Weak</code>，玩家还没来得及跑近按 <code>[E]</code> 处决窗口就关了。
+    </p>
+    <p>
+      <code>UPBZHitReactComponent</code> 将<strong>瞬时行动锁定（<code>CharacterState.Hitreact.Active</code>）</strong>与<strong>破防脆弱期（<code>bBreakVulnerabilityActive</code> + <code>CharacterState.Hitreact.State.Break</code>）</strong>彻底解耦：
+    </p>
+    <ul>
+      <li><strong>敌兵 4.0 s 1.5× 破防易伤与弱点处决</strong>：<code>EnterBreakState()</code> 开启完整 <code>BreakDurationSec</code> 计时（敌兵 <code>4.0 s</code>、<code>1.5×</code> 易伤，同时挂上 <code>CanWeakExecute.Weak</code> 在胸口投射猩红 <code>[E]</code> 准星；主角为 <code>3.0 s</code>、<code>1.0×</code> 倍率，破防精防窗口放宽至 <code>12 帧</code>）。即使 <code>Stand.Break</code> 提前结束，<code>NotifyStandBreakEnded()</code> 也只解除 <code>Hitreact.Active</code> 行动锁并柔和停播硬直蒙太奇（<code>0.12 s</code>），完整保留 <code>4.0 s</code> 易伤与处决资格；且后续追击触发的普通受击绝不提前清除 <code>Hitreact.State.Break</code>。</li>
+      <li><strong>击飞 → 浮空 → 落地 → 0.5 s 倒地无敌 → 起身状态机</strong>：面对 <code>Launchback</code> 重击飞招式，状态机按 <code>LaunchingBack（LaunchStart → LaunchLoop 0.14 s）→ Landing（LaunchEnd）→ Lying（0.5 s + Stand.Invulnerable.Lie 免伤保护）→ Getup（撤除倒地无敌）</code> 顺序流转；纯击倒（<code>Knockdown</code>）则直接进入 <code>HitDown → Lying → Getup</code>，且任一环节若受击方死亡立即截断清理，绝不出现“尸体爬起来”的穿帮。</li>
+      <li><strong>主角受击脱困（<code>DashEscape</code>）的先预检再提交原则</strong>：主角在受击中后段（<code>min(FinalDuration × 0.35, 0.10–0.16 s)</code> 后）或破防期间会开放 <code>CharacterState.Hitreact.DashEscapeOpen</code>。但点击闪避时不能盲目先清受击再激活技能——若此时因浮空（<code>IsFalling()</code>）、死亡、正在处决/被处决或冷却中导致 <code>GA_Dodge</code> 无法激活，贸然调用 <code>ConsumeDashEscape()</code> 会白白消耗脱身冷却甚至非法回气。因此 <code>PBZPlayerCharacter.cpp</code> 采用<strong>临时剥离测试 + 预检</strong>：先测 <code>DodgeAbility-&gt;CanActivateAbility()</code> 确认真正能放出闪避，再提交 <code>ConsumeDashEscape()</code>（<code>0.25 s</code> 无敌、<code>0.65 s</code> 冷却，破防脱身时若杀气低于 <code>25%</code> 补回 <code>35%</code>），同时严格守住“无 <code>DashEscapeOpen</code> 时普通 <code>Stand.Break</code> 阻断常规闪避”的规则。</li>
+    </ul>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>状态机图 · 破防脆弱态解耦、击飞倒地起身循环与 DashEscape 预检门控</span>
+        <small>解耦瞬时硬直锁与 4.0s 脆弱期 · Lying 0.5s 倒地无敌防压起身 · DashEscape 先验 CanActivateAbility</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 318" role="img" aria-label="破防解耦、击飞倒地起身状态机与受击脱困门控流程图">
+          <defs>
+            <marker id="arr-bkb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-bkt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-bkr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-bkg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+
+          <!-- Lane 1: Launchback -> Getup -->
+          <rect x="16" y="16" width="968" height="92" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="32" y="37" font-size="11.2" font-weight="700" fill="#2049b8">① 击飞与击倒全流程状态机（StartLaunchbackSequence）</text>
+
+          <rect x="32" y="48" width="166" height="48" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="115" y="68" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">LaunchingBack</text>
+          <text x="115" y="84" text-anchor="middle" font-size="9.5" fill="#4f607a">LaunchStart → Loop (0.14s)</text>
+
+          <rect x="224" y="48" width="166" height="48" rx="6" fill="#fff" stroke="#9ab8ee"/>
+          <text x="307" y="68" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">Landing</text>
+          <text x="307" y="84" text-anchor="middle" font-size="9.5" fill="#4f607a">LaunchEnd / HitDown 落地</text>
+
+          <rect x="416" y="48" width="184" height="48" rx="6" fill="#fffaf0" stroke="#d8a34a"/>
+          <text x="508" y="68" text-anchor="middle" font-size="10.6" font-weight="700" fill="#8d490b">Lying（0.5s 倒地无敌）</text>
+          <text x="508" y="84" text-anchor="middle" font-size="9.5" fill="#5e401c">+ Stand.Invulnerable.Lie</text>
+
+          <rect x="626" y="48" width="166" height="48" rx="6" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="709" y="68" text-anchor="middle" font-size="10.6" font-weight="700" fill="#056b5c">Getup 起身</text>
+          <text x="709" y="84" text-anchor="middle" font-size="9.5" fill="#0e5b50">撤除倒地无敌 · 0.5× 根运动</text>
+
+          <rect x="818" y="48" width="150" height="48" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="893" y="68" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">FinishHitReact</text>
+          <text x="893" y="84" text-anchor="middle" font-size="9.5" fill="#4f607a">0.12s 平滑停播 · 归 None</text>
+
+          <line x1="198" y1="72" x2="222" y2="72" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-bkb)"/>
+          <line x1="390" y1="72" x2="414" y2="72" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-bkg)"/>
+          <line x1="600" y1="72" x2="624" y2="72" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-bkt)"/>
+          <line x1="792" y1="72" x2="816" y2="72" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-bkb)"/>
+
+          <!-- Lane 2: Decoupled Break Vulnerability -->
+          <rect x="16" y="122" width="474" height="180" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="253" y="144" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">② 解耦破防脆弱态（Stand.Break vs BreakVulnerability）</text>
+
+          <rect x="32" y="158" width="442" height="58" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="46" y="177" font-size="10.4" font-weight="700" fill="#b82925">瞬时硬直期（Hitreact.Active · 由 NotifyStandBreakEnded 提前释放）</text>
+          <text x="46" y="196" font-size="9.8" fill="#4f607a">• 播破防蒙太奇（鬼步目标期自动 0.15× 根运动限幅保护落点）</text>
+          <text x="46" y="210" font-size="9.8" fill="#4f607a">• Stand.Break 结束后允许主角重入持防，但绝不撤销下层易伤</text>
+
+          <rect x="32" y="228" width="442" height="62" rx="6" fill="#fff2d9" stroke="#d8a34a"/>
+          <text x="46" y="247" font-size="10.4" font-weight="700" fill="#8d490b">持久脆弱期（bBreakVulnerabilityActive · BreakWindowTimer 独立计时）</text>
+          <text x="46" y="266" font-size="9.8" fill="#5e401c">• 敌兵 4.0s：1.5× 伤害倍率 + CanWeakExecute.Weak + 胸口 [E] 标记</text>
+          <text x="46" y="281" font-size="9.8" fill="#5e401c">• 主角 3.0s：1.0× 倍率 + 12 帧破防精防窗 + 立刻开放 DashEscapeOpen</text>
+
+          <!-- Lane 3: DashEscape Pre-check -->
+          <rect x="510" y="122" width="474" height="180" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="747" y="144" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">③ 主角受击脱困 DashEscape 先验后交门控</text>
+
+          <rect x="526" y="158" width="442" height="58" rx="6" fill="#fff" stroke="#9dd2c5"/>
+          <text x="540" y="177" font-size="10.4" font-weight="700" fill="#142747">准入校验 CanTriggerDashEscape()</text>
+          <text x="540" y="196" font-size="9.8" fill="#4f607a">• 须持有 DashEscapeOpen + 处于地面（!IsFalling）+ 冷却结束（0.65s）</text>
+          <text x="540" y="210" font-size="9.8" fill="#b82925">• 严禁在死亡、处决（Action.Execution）或被处决（Executed）态触发</text>
+
+          <rect x="526" y="228" width="442" height="62" rx="6" fill="#fff" stroke="#056b5c"/>
+          <text x="540" y="247" font-size="10.4" font-weight="700" fill="#056b5c">GA_Dodge 预检通过 → 提交 ConsumeDashEscape()</text>
+          <text x="540" y="266" font-size="9.8" fill="#142747">• 临时剥离 Hitreact.Active / Stand.Break 测 CanActivateAbility，随后复原</text>
+          <text x="540" y="281" font-size="9.8" fill="#056b5c">• 确认成功才清空受击态、启动 0.65s 冷却、授予 0.25s 闪避无敌并激活闪避</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-break-escape">
+      <div class="video-head">
+        <b>实机演示 02 · 杀气破防 1.5× 易伤与 [E] 标记、山贼击飞倒地起身循环与主角受击 DashEscape 脱困</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m4_break_prompt.png">
+          <source src="media/m4_demo_hitreact_break_escape.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="9.43" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">9.43s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">1.50s · 枪兵破防亮出胸口猩红 [E] 处决准星，追击结算 1.5× 破防易伤</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.50" data-phase="1.50s · 紫衣枪兵杀气耗尽破防，胸口投射 [E] 菱形标记，后续追击仍吃满 1.5× 伤害倍率">1.5s 破防 [E] 与 1.5× 易伤</button>
+            <button type="button" data-sec="4.30" data-phase="4.30s · 山贼承受 LaunchbackHeavy 经历击飞 → 落地 → 0.5s 倒地无敌 → 起身全流程">4.3s 击飞倒地起身</button>
+            <button type="button" data-sec="7.80" data-phase="7.80s · 主角吃枪兵重击进受击硬直，在 DashEscapeOpen 窗按闪避瞬间脱身并反斩">7.8s 主角 DashEscape 脱身</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        注意观察 <strong>1.5s–2.6s</strong> 与 <strong>4.3s</strong>：即使枪兵已完成破防踉跄动作，胸口的猩红 <code>[E]</code> 处决标记依然持续满 <code>4.0 s</code> 窗口；而 <strong>7.8s</strong> 主角在重受击后段触发 <code>DashEscape</code>，瞬间打断残余硬直并无缝衔接重斩反击。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_break_prompt.png" alt="M4 实机破防与可处决提示定格画面：紫衣枪兵杀气槽归零陷入破防姿态，胸口 spine_04 位置投射猩红菱形 [E] 处决准星">
+        </button>
+        <figcaption><strong>实机定格 · 破防弱点与胸口 <code>[E]</code> 准星：</strong><code>PBZCombatDebugHUD</code> 每 <code>0.10 s</code> 刷新最优可处决目标，并将其 <code>spine_04</code> 世界坐标投影至屏幕绘制猩红 <code>[E]</code> 菱形提示。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_launchback_lying.png" alt="M4 实机击飞倒地定格画面：山贼处于倒地趴卧 Lying 状态，背景紫衣枪兵仍保留 4.0 秒破防 [E] 可处决窗口">
+        </button>
+        <figcaption><strong>实机定格 · 击飞倒地（<code>Lying</code>）与解耦破防并存：</strong>山贼落入 <code>0.5 s</code> 倒地无敌保护准备起身；与此同时后方枪兵即使脱离硬直，依然处于 <code>4.0 s</code> 破防可处决窗口。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_dash_escape.png" alt="M4 实机主角受击脱困 DashEscape 定格画面：主角在枪兵突刺受击中后段斜向疾步闪避脱离硬直">
+        </button>
+        <figcaption><strong>实机定格 · 主角受击脱困（<code>DashEscape</code>）：</strong>受击硬直开窗后按闪避触发 <code>0.25 s</code> 无敌脱困与 <code>0.65 s</code> 冷却，同时清空残留预输入防止误挥空刀。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_hitreactset_spearman.png" alt="UE 5.8 DataAsset 编辑器打开 DA_HitReactSet_SpearMan 并过滤 Break，展示 BreakDurationSec=4.0、BreakDamageMultiplier=1.5 及三组破防蒙太奇槽位">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_HitReactSet_SpearMan</code>（过滤 <code>Break</code>）：</strong>配置敌兵 <code>BreakDurationSec = 4.0</code>、<code>BreakDamageMultiplier = 1.5</code> 以及常规破防/击退破防/弹反破防三组蒙太奇。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-break-escape">
+      <summary>PBZHitReactComponent.cpp (L663–720) &amp; PBZPlayerCharacter.cpp (L1179–1229) · 解耦破防释放与 DashEscape 激活预检</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZHitReactComponent.cpp · L663–720 &amp; Character/PBZPlayerCharacter.cpp · L1179–1229</div>
+      <pre><code class="language-cpp">// [PBZHitReactComponent.cpp] Stand.Break 结束时仅释放瞬时硬直锁，完整保留 4.0s 破防易伤与 [E] 处决窗
+void UPBZHitReactComponent::NotifyStandBreakEnded()
+{
+	if (APBZCharacterBase* OwnerChar = Cast&lt;APBZCharacterBase&gt;(GetOwner()))
+	{
+		if (CurrentPhase == EPBZHitReactPhase::Break)
+		{
+			if (ActiveHitMontage)
+			{
+				if (UAnimInstance* Anim = OwnerChar-&gt;GetMesh() ? OwnerChar-&gt;GetMesh()-&gt;GetAnimInstance() : nullptr)
+					if (Anim-&gt;Montage_IsPlaying(ActiveHitMontage)) Anim-&gt;Montage_Stop(0.12f, ActiveHitMontage);
+				ActiveHitMontage = nullptr;
+			}
+			OwnerChar-&gt;RemoveStateTag(PBZGameplayTags::CharacterState_Hitreact_Active);
+			OwnerChar-&gt;RemoveStateTag(PBZGameplayTags::CharacterState_Hitreact_DashEscapeOpen);
+			OwnerChar-&gt;PopRootMotionScaleModifier(TEXT("PBZ.HitReact"));
+			CurrentPhase = EPBZHitReactPhase::None;
+		}
+	}
+}
+
+// [PBZPlayerCharacter.cpp] 先预检 GA_Dodge::CanActivateAbility，通过后才提交 ConsumeDashEscape()
+const bool bCanDashEscape = HitReactComponent &amp;&amp; HitReactComponent-&gt;CanTriggerDashEscape();
+if (bCanDashEscape)
+{
+	const bool bHadHitreactActive = HasStateTag(PBZGameplayTags::CharacterState_Hitreact_Active);
+	const bool bHadStandBreak = HasStateTag(PBZGameplayTags::CharacterState_Stand_Break);
+	if (bHadHitreactActive) RemoveStateTag(PBZGameplayTags::CharacterState_Hitreact_Active);
+	if (bHadStandBreak) RemoveStateTag(PBZGameplayTags::CharacterState_Stand_Break);
+	const bool bCanActivateDodge = DodgeAbility-&gt;CanActivateAbility(
+		DodgeSpec-&gt;Handle, AbilitySystemComponent-&gt;AbilityActorInfo.Get(), nullptr, nullptr, nullptr);
+	if (bHadStandBreak) AddStateTag(PBZGameplayTags::CharacterState_Stand_Break);
+	if (bHadHitreactActive) AddStateTag(PBZGameplayTags::CharacterState_Hitreact_Active);
+	if (!bCanActivateDodge) return false;
+	HitReactComponent-&gt;ConsumeDashEscape();
+}
+return AbilitySystemComponent-&gt;TryActivateAbilityByClass(UPBZGameplayAbility_Dodge::StaticClass());</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 05 双人同步处决、通用小怪与 21° 斜坡贴地 ==================== -->
+  <section id="execution">
+    <div class="num"><span>05</span> 双人同步处决、五变体武器池、通用山贼与 21° 斜坡贴地</div>
+    <h2>一套处决框架如何同时驾驭通用山贼、紫衣枪兵夺枪与 21° 大斜坡？</h2>
+    <p>
+      双人同步处决是动作游戏里最容易暴露工程短板的模块：一旦把动作硬编码在单一武器上，换双刀就穿帮；一旦把敌兵写死成同一种骨架，加新兵种就得重做全部受刑动画；一旦战斗打到斜坡上，双人相对偏移没有做实时贴地，其中一人的双脚就会瞬间悬空半米或插进坡面里。
+    </p>
+    <p>
+      <code>UPBZExecutionComponent</code> + <code>UPBZGameplayAbility_Execution</code> 用四项互相咬合的设计，干净地跑通了全套 <strong>5 种处决变体</strong>、<strong>通用山贼跨骨架复用</strong>与 <strong><code>21°</code> 斜坡高精度贴地</strong>：
+    </p>
+    <ol>
+      <li><strong>目标策略驱动的五变体选池（<code>FPBZTargetExecutionAnimPolicy</code>）</strong>：按 <code>[E]</code> 发起处决时，首先校验主角未处于 <code>Hitreact.Active</code>、<code>Stand.Break</code>、<code>Ability.Executed</code> 或死亡态（若此时恰好收刀空手，立即自动拔出上次武装武器）；随后在 <code>SmallSphere (300 cm)</code> / <code>FarSphere (1000 cm)</code> 选出可处决目标（<code>Weak</code> 或血量 <code>≤ 25%</code>），再由 <code>GetResolvedExecutionCandidates()</code> 组合候选池：
+        <ul>
+          <li><strong>通用小怪（山贼 <code>Bandit</code>）</strong>：<code>DA_Bandit_Visuals</code> 中 <code>TargetExecutionAnims = []</code>、<code>bAcceptExecutorAnims = true</code>、<code>bOwnAnimsReplaceExecutorAnims = false</code>，完全走主角当前武器池（唐横刀 <code>[Hun_Tang_M_01, Hun_Tang_M_02]</code>、双刀 <code>[Hun_Double_M_01, Hun_Double_M_02]</code>），并通过 <code>LastExecutedConfig</code> 反重复随机抽选，连续处决绝不连播同一套动作；且依靠 <code>Bandits_Skeleton ↔ SpearMan_Purple_Skeleton</code> 双向骨架兼容与 <code>AnimationScaled</code> 躯干四肢重定向模式，直接播放受刑蒙太奇零拉扯。</li>
+          <li><strong>精英目标（紫衣枪兵 <code>SpearMan_Purple</code>）</strong>：<code>DA_SpearMan_Visuals</code> 配置 <code>TargetExecutionAnims = [DA_Execution_SpearMan_Purple_01]</code> 与 <code>bOwnAnimsReplaceExecutorAnims = true</code>。即便主角手握双刀按下 <code>[E]</code>，策略也会自动覆写武器池切入<strong>夺枪处决</strong>，并在起手第 1 帧把主角双刀收归背后刀鞘挂点，演出结束或中途取消时 100% 无缝复原。</li>
+        </ul>
+      </li>
+      <li><strong>离线多轨 <code>MotionWarping</code> 烘焙与 15 骨层级 <code>CounterScale</code></strong>：<code>PBZHitReactAndExecutionBuilder</code> 把 5 套处决共 11 条蒙太奇的攻防对齐窗离线烘焙为 <code>URootMotionModifier_SkewWarp</code>（<code>WarpTargetName = "Execution"</code>、<code>bIgnoreZAxis = true</code>）。遇到同一蒙太奇（如 <code>AM_PBZ_Hun_Double_BEx_02</code>）在 <code>0.0 s</code> 存在两条同起点窗口时，构建器自动分配至 <code>Track 1 (MotionWarp)</code> 与 <code>Track 2 (MotionWarp2)</code>，避免引擎 <code>RefreshCacheData()</code> 把冲突通知折返到 Track 0。对于体型缩放不为 <code>1.0</code> 的敌兵，<code>FAnimNode_PBZHitTremble</code> 仅对 15 骨 <code>CounterScale</code> 子集的根级骨骼（如 <code>pelvis</code>）施加逆缩放 <code>Clamp(1 / ScaleZ, 0.8, 1.2)</code>，由骨架层级自然传递给躯干、双腿和未列出的双臂，彻底杜绝二次缩放或关节脱节。</li>
+      <li><strong><code>21°</code> 斜坡 <code>MeshZ</code> 实时贴地补偿</strong>：处决起手先经 <code>DetectUnsafeLedgeInDirection()</code> 悬崖防坠落检查并用 <code>TraceGroundZAtXY()</code> 将拉近后的位置沿坡面接地；演出期间每帧执行 <code>TraceGroundZUnderCharacter()</code> 采样 <code>foot_l / foot_r</code> 双脚中点（限制在胶囊中心 <code>60 cm</code> 半径内防止脚尖探出坡沿）向下做 <code>ECC_WorldStatic</code> 射线检测，由 <code>ComputeSlopeMeshZOffsets()</code> 计算并钳制在 <code>±45 cm</code> 内写入 <code>Mesh-&gt;RelativeLocation.Z</code>。在靶场 <code>21°</code> 斜坡实测中，最大 <code>MeshZ</code> 补偿达到 <strong><code>29.29 cm</code></strong>，而真实双脚支撑帧的脚骨贴坡残差仅 <strong><code>3.67 cm</code>（远优于 <code>6.0 cm</code> 阈值）</strong>，结束或取消时自动归零并接地胶囊体。</li>
+      <li><strong>多段弹道、<code>EndShock (500 cm)</code>、无淡出尸体与延后复活</strong>：时间轴按实际 <code>Montage_GetPosition()</code> 依次触发 3–8 发 <code>ExecutionBullet</code>（末击保证必杀并附带 <code>Level3/Level4</code> 震屏）、<code>EndShock (500 cm)</code> 将旁观敌兵以 <code>KnockbackHeavy (Break=3)</code> 震退、两段全局慢放（夺枪 <code>0.2×/0.08×</code>）、<code>600</code> 点杀气回复、<code>SoftLockNextTarget</code> 与 <code>ToLie</code>；全部 6 条受处决蒙太奇及全部死亡蒙太奇均设置 <code>bEnableAutoBlendOut = false</code>，避免尸体播完后弹回站立待机，且 NPC 自动回血复活通过 <code>bDeferredVitalsResetAfterExecution</code> 延后至 <code>FinishExecution()</code> 回调 <code>NotifyExecutionEnded()</code> 后才启动计时。</li>
+    </ol>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · 五变体处决选池策略（FPBZTargetExecutionAnimPolicy）与 21° 斜坡 MeshZ 贴地原理</span>
+        <small>山贼走唐刀×2/双刀×2 反重复池 · 枪兵 OwnReplaces 覆写夺枪 · 双脚中点射线 + 15 骨根级 CounterScale</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 344" role="img" aria-label="五变体处决选池策略与 21 度斜坡 MeshZ 实时贴地补偿原理图">
+          <defs>
+            <marker id="arr-exb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-exr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-ext" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-exg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+          </defs>
+
+          <!-- Left Half: 5-Variant Execution Policy -->
+          <rect x="14" y="16" width="516" height="312" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="272" y="38" text-anchor="middle" font-size="11.8" font-weight="700" fill="#2049b8">① FPBZTargetExecutionAnimPolicy 五变体选池路由</text>
+
+          <rect x="30" y="52" width="484" height="44" rx="7" fill="#fff" stroke="#9ab8ee"/>
+          <text x="272" y="70" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">按 [E] → 校验非受击/非破防 → SmallSphere (300cm) / FarSphere (1000cm)</text>
+          <text x="272" y="86" text-anchor="middle" font-size="9.6" fill="#4f607a">若主角处于空手收刀态，先自动切换拔出上次武装姿态（TangBlade / DoubleBlade）</text>
+
+          <line x1="150" y1="96" x2="150" y2="118" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-ext)"/>
+          <line x1="394" y1="96" x2="394" y2="118" stroke="#b82925" stroke-width="2" marker-end="url(#arr-exr)"/>
+
+          <!-- Generic Mob Branch -->
+          <rect x="30" y="120" width="234" height="132" rx="8" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="147" y="140" text-anchor="middle" font-size="10.8" font-weight="700" fill="#056b5c">通用山贼 Bandit（武器池）</text>
+          <text x="42" y="160" font-size="9.8" fill="#142747">• TargetExecutionAnims = []</text>
+          <text x="42" y="177" font-size="9.8" fill="#142747">• bAcceptExecutorAnims = true</text>
+          <text x="42" y="194" font-size="9.8" fill="#056b5c">• 唐刀：[Tang_M_01, Tang_M_02]</text>
+          <text x="42" y="211" font-size="9.8" fill="#056b5c">• 双刀：[Double_M_01, Double_M_02]</text>
+          <text x="42" y="228" font-size="9.6" fill="#4f607a">• LastExecutedConfig 反重复随机</text>
+          <text x="42" y="243" font-size="9.5" fill="#4f607a">• 双向兼容骨架直接播放 BEd</text>
+
+          <!-- Elite SpearMan Branch -->
+          <rect x="280" y="120" width="234" height="132" rx="8" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="397" y="140" text-anchor="middle" font-size="10.8" font-weight="700" fill="#b82925">紫衣枪兵 SpearMan（覆写）</text>
+          <text x="292" y="160" font-size="9.8" fill="#142747">• TargetAnims = [SpearMan_01]</text>
+          <text x="292" y="177" font-size="9.8" fill="#b82925">• bOwnAnimsReplace = true</text>
+          <text x="292" y="194" font-size="9.8" fill="#142747">• 持唐刀/双刀均切夺枪处决</text>
+          <text x="292" y="211" font-size="9.8" fill="#8d490b">• 帧 1 自动把主角刀收归背鞘</text>
+          <text x="292" y="228" font-size="9.6" fill="#4f607a">• 1.402s 夺敌枪挂 weapon_r</text>
+          <text x="292" y="243" font-size="9.5" fill="#4f607a">• 2 段 GlobalSlomo (0.2×/0.08×)</text>
+
+          <!-- Shared Sync Bar -->
+          <rect x="30" y="264" width="484" height="50" rx="7" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="272" y="284" text-anchor="middle" font-size="10.4" font-weight="700" fill="#8d490b">共享同步护栏（FinishExecution 正常结束与异常取消 100% 清理）</text>
+          <text x="272" y="302" text-anchor="middle" font-size="9.6" fill="#5e401c">Track 1+ SkewWarp · 15 骨根级 CounterScale · EndShock 500cm · 600 回气 · 延后 NPC 复活</text>
+
+          <!-- Right Half: 21-deg Slope MeshZ Grounding Diagram -->
+          <rect x="548" y="16" width="438" height="312" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
+          <text x="767" y="38" text-anchor="middle" font-size="11.8" font-weight="700" fill="#142747">② 21° 斜坡实时 MeshZ 贴地补偿剖面图</text>
+
+          <!-- 21-deg Ramp Geometry -->
+          <polygon points="576,272 958,130 958,272" fill="#edf2f8" stroke="#6f8fb9" stroke-width="2.2"/>
+          <text x="928" y="256" text-anchor="end" font-size="11" font-weight="700" fill="#4f607a">21° 斜坡地形面</text>
+
+          <!-- Executor (Downhill) -->
+          <rect x="614" y="160" width="42" height="82" rx="18" fill="none" stroke="#2049b8" stroke-width="2" stroke-dasharray="4,3"/>
+          <text x="635" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#2049b8">施术者 (下坡)</text>
+          <!-- Exec Capsule Bottom vs GroundZ -->
+          <line x1="608" y1="242" x2="662" y2="242" stroke="#2049b8" stroke-width="2"/>
+          <line x1="635" y1="208" x2="635" y2="250" stroke="#056b5c" stroke-width="2.2"/>
+          <circle cx="635" cy="250" r="4.5" fill="#056b5c"/>
+          <line x1="648" y1="242" x2="648" y2="250" stroke="#8d490b" stroke-width="4"/>
+
+          <!-- Victim (Uphill) -->
+          <rect x="782" y="96" width="42" height="82" rx="18" fill="none" stroke="#b82925" stroke-width="2" stroke-dasharray="4,3"/>
+          <text x="803" y="84" text-anchor="middle" font-size="10" font-weight="700" fill="#b82925">受刑者 (上坡)</text>
+          <!-- Victim Capsule Bottom vs GroundZ -->
+          <line x1="776" y1="164" x2="830" y2="164" stroke="#2049b8" stroke-width="2"/>
+          <line x1="803" y1="138" x2="803" y2="188" stroke="#056b5c" stroke-width="2.2"/>
+          <circle cx="803" cy="188" r="4.5" fill="#056b5c"/>
+          <!-- Clean Offset annotation in clear sky area -->
+          <line x1="836" y1="164" x2="836" y2="188" stroke="#8d490b" stroke-width="4" marker-end="url(#arr-exg)"/>
+          <rect x="852" y="114" width="114" height="36" rx="5" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="909" y="130" text-anchor="middle" font-size="9.8" font-weight="700" fill="#8d490b">ΔMeshZ 实时补偿</text>
+          <text x="909" y="144" text-anchor="middle" font-size="9" fill="#5e401c">±45cm 钳制防悬空</text>
+          <line x1="852" y1="138" x2="838" y2="174" stroke="#8d490b" stroke-width="1.4" stroke-dasharray="3,2"/>
+
+          <!-- Pair Axis -->
+          <line x1="656" y1="194" x2="782" y2="146" stroke="#8d490b" stroke-width="1.8" stroke-dasharray="5,4"/>
+          <text x="708" y="128" text-anchor="middle" font-size="9.6" font-weight="700" fill="#8d490b">OtherTransform 331.3cm</text>
+
+          <!-- Bottom Telemetry Callout -->
+          <rect x="564" y="280" width="406" height="36" rx="6" fill="#edf8f5" stroke="#9dd2c5"/>
+          <text x="767" y="302" text-anchor="middle" font-size="10.2" font-weight="700" fill="#056b5c">21° 斜坡实测：最大补偿 29.29 cm · 双支撑脚骨误差 3.67 cm ≤ 6.0 cm · 结束归零</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>M4 全部 5 套双人同步处决变体参数对照表<span>离线构建 11 条 Montage · 零缺失 · 全部烘焙 Track 1+ SkewWarp</span></caption>
+        <thead>
+          <tr><th>处决标识（DataAsset）</th><th>触发策略与目标</th><th class="numcol">对齐间距</th><th class="numcol">攻/受 Warp</th><th class="numcol">弹道段 / 慢放</th><th>核心特色</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong><code>Hun_Tang_M_01</code></strong><br><code>DA_Execution_TangBlade_01</code></td><td>唐横刀武器池<br>山贼等通用小怪</td><td class="numcol">180 cm</td><td class="numcol">3 / 2</td><td class="numcol">4 段 · 1×(0.50×)</td><td>四段劈刺 + <code>1.536s</code> 0.50× 慢放 + <code>3.696s</code> <code>EndShock (500cm)</code></td></tr>
+          <tr><td><strong><code>Hun_Tang_M_02</code></strong><br><code>DA_Execution_TangBlade_02</code></td><td>唐横刀武器池<br>反重复第二变体</td><td class="numcol">180 cm</td><td class="numcol">3 / 3</td><td class="numcol">4 段 · 原速连斩</td><td>快节奏四段连斩 + 胸前动脉血雾 + <code>3.287s</code> <code>EndShock (500cm)</code></td></tr>
+          <tr><td><strong><code>Hun_Double_M_01</code></strong><br><code>DA_Execution_DoubleBlade_01</code></td><td>双刀武器池<br>山贼等通用小怪</td><td class="numcol">182 cm</td><td class="numcol">3 / 3</td><td class="numcol">8 段 · 1×(0.30×)</td><td>八段高速双刃交错连斩 + <code>1.978s</code> 0.30× 慢放 + <code>EndShock</code></td></tr>
+          <tr><td><strong><code>Hun_Double_M_02</code></strong><br><code>DA_Execution_DoubleBlade_02</code></td><td>双刀武器池<br>反重复第二变体</td><td class="numcol">123 cm</td><td class="numcol">3 / 3<br>(Track 1+2)</td><td class="numcol">4 段 · 近身绞杀</td><td>超近身 <code>123 cm</code> 对齐 + 多轨 <code>MotionWarp2</code> 避让 <code>0.0s</code> 冲突</td></tr>
+          <tr><td><strong><code>Hun_SpearMan_Purple_01</code></strong><br><code>DA_Execution_SpearMan_Purple_01</code></td><td>紫衣枪兵覆写<br><code>OwnReplaces = true</code></td><td class="numcol">331.3 cm</td><td class="numcol">4 / 2</td><td class="numcol">3 段 · 2×(0.20×/0.08×)</td><td>帧 1 归鞘 + <code>1.402s</code> 夺敌枪挂 <code>weapon_r</code> + 10 关键帧运镜 + <code>KeepHead</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="video-board" id="demo-bandit-exec">
+      <div class="video-head">
+        <b>实机演示 03 · 通用山贼武器处决池：唐刀双变体反重复 + EndShock 震退两旁 + 双刀八段连斩</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m4_cover_tang_exec.png">
+          <source src="media/m4_demo_bandit_weapon_executions.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="21.87" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">21.87s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.47s · 山贼 1 命中唐横刀池 Hun_Tang_M_02，四段连斩触发胸前动脉血雾</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.47" data-phase="0.47s · 山贼 1 按 [E] 走唐刀武器池 → 播放 Hun_Tang_M_02 四段连斩与暗血喷溅">0.5s 唐刀处决变体 A</button>
+            <button type="button" data-sec="4.15" data-phase="4.15s · 终结一击触发 EndShock (500cm)，后方两名旁观山贼同步被重击震退">4.2s EndShock 震飞两旁</button>
+            <button type="button" data-sec="7.90" data-phase="7.90s · 山贼 2 按 [E] 经 LastExecutedConfig 反重复自动切入唐刀第二变体 Hun_Tang_M_01">7.9s 反重复唐刀变体 B</button>
+            <button type="button" data-sec="15.10" data-phase="15.10s · 切至双刀按 [E] 处决山贼 3 → 播放 Hun_Double_M_01 八段疾风连斩与 0.30× 慢放">15.1s 双刀八段处决</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        全程零手动覆盖配置：三名山贼全部挂载 <code>DA_Bandit_Visuals</code>（<code>TargetExecutionAnims = []</code>），通过跨骨架兼容无缝演绎 <code>Hun_Tang_M_02 → Hun_Tang_M_01 → Hun_Double_M_01</code> 三套武器专属处决，且尸体播完后稳稳倒地不弹回站姿。
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-ramp-steal">
+      <div class="video-head">
+        <b>实机演示 04 · 21° 斜坡紫衣枪兵覆写处决：持双刀按 [E] → 自动归鞘夺枪、双段慢放与贴坡谢幕</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m4_ramp_steal_spear.png">
+          <source src="media/m4_demo_spearman_ramp_steal.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="6.77" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">6.77s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.37s · 持双刀按 [E] 命中紫衣枪兵 OwnReplaces=true，起手自动双刀归鞘</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.37" data-phase="0.37s · 持双刀触发紫衣枪兵专属覆写 Hun_SpearMan_Purple_01，帧 1 自动归鞘">0.4s 双刀归鞘起手</button>
+            <button type="button" data-sec="2.60" data-phase="2.60s · 21° 斜坡夺枪挂接 weapon_r，叠加 0.20× / 0.08× 双段全局慢放与锁帧运镜">2.6s 斜坡夺枪慢放</button>
+            <button type="button" data-sec="4.60" data-phase="4.60s · 终结刺穿后枪兵尸体紧贴斜坡倒地（AutoBlendOut=false），主角双刀自动复原">4.6s 终结贴坡谢幕</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        注意右下角武器图标仍显示<strong>双刀</strong>，但因紫衣枪兵配置了 <code>bOwnAnimsReplaceExecutorAnims = true</code>，按 <code>[E]</code> 自动覆盖双刀池并立即将双刀收归背后刀鞘，防止夺枪徒手帧出现穿模掉刀；全段在 <code>21°</code> 斜坡上零悬空、零穿地。
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-exec-debug">
+      <div class="video-head">
+        <b>3D Debug 演示 05 · 300/1000cm 检索环、21° 斜坡实时 MeshZ 探针与 EndShock 500cm 冲击波</b>
+        <span class="badge-debug">3D DEBUG · pbz.DrawExecutionDebug 1</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m4_debug_slope_meshz.png">
+          <source src="media/m4_debug_execution_slope_warp.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <input type="range" class="deck-scrub" min="0" max="14.90" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">14.90s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.40s · 21° 斜坡上显示金色 300cm 近距环、蓝色 1000cm 远距环与目标连线</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.40" data-phase="0.40s · 300cm 金色近距环与 1000cm 蓝色远距环，蓝色箭头锁定斜坡上的紫衣枪兵">0.4s 300/1000cm 检索环</button>
+            <button type="button" data-sec="2.80" data-phase="2.80s · 斜坡处决中：绿色垂直地形探针、青色胶囊底环、金色 MeshZ 补偿条与品红双脚骨">2.8s 21° 斜坡 MeshZ 探针</button>
+            <button type="button" data-sec="8.10" data-phase="8.10s · 平地切入山贼唐刀处决，展示青/橙双人 MotionWarping Execution 对齐坐标轴">8.1s MotionWarp 对齐轴</button>
+            <button type="button" data-sec="11.80" data-phase="11.80s · 终结一击爆发猩红 500cm EndShock 冲击波圈与橙红击飞矢量，震退两名旁观山贼">11.8s 500cm EndShock 冲击波</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        本段特意在录制器内绕过近景处决镜头，以高位全景展示 <code>pbz.DrawExecutionDebug 1</code> 的全部空间几何：<strong>2.8s</strong> 处双人脚下的绿线为 <code>ECC_WorldStatic</code> 坡面探针、青环为胶囊底、品红球为 <code>foot_l/foot_r</code> 真实脚骨；<strong>11.8s</strong> 处红色大圈即为 <code>500 cm</code> <code>EndShock</code> 范围。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_double_exec.png" alt="M4 实机双刀处决山贼定格画面：主角挥舞双刀拖出双道炽红刀光斩击山贼，地面铺开暗红血泊">
+        </button>
+        <figcaption><strong>实机定格 · 双刀武器池处决（<code>Hun_Double_M_01</code>）：</strong>通用山贼经跨骨架兼容直接演绎八段双刃绞杀与 <code>0.30×</code> 慢放终结。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_ramp_steal_spear.png" alt="M4 实机 21 度斜坡紫衣枪兵夺枪处决定格画面：主角双刀归鞘于背、右手高举夺下的红缨长枪，紫衣枪兵在斜坡受创后仰">
+        </button>
+        <figcaption><strong>实机定格 · <code>21°</code> 斜坡夺枪覆写（<code>Hun_SpearMan_Purple_01</code>）：</strong>主角双刀已收归背后刀鞘，右手稳握夺来的红缨长枪，双脚在 <code>21°</code> 坡面严密贴地。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_debug_slope_meshz.png" alt="M4 3D Debug 21 度斜坡实时 MeshZ 贴地探针定格画面：双人脚下清晰显示绿色地形射线、青色胶囊底环、MotionWarping 坐标轴与品红双脚骨球">
+        </button>
+        <figcaption><strong>3D Debug 定格 · <code>21°</code> 斜坡 <code>MeshZ</code> 探针：</strong>绿色竖线直抵斜坡表面 <code>GroundZ</code>，品红球标出实时贴坡的 <code>foot_l/foot_r</code> 骨骼，实测双支撑误差仅 <code>3.67 cm</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_debug_endshock_radius.png" alt="M4 3D Debug EndShock 500cm 冲击波定格画面：以受刑山贼为中心展开猩红 500cm 半径圆，多条橙红射线将后方两名山贼震退">
+        </button>
+        <figcaption><strong>3D Debug 定格 · <code>EndShock (500 cm)</code> 冲击波：</strong>终结弹道触发瞬间，猩红圆圈内所有敌方旁观者立刻收到 <code>KnockbackHeavy (Break=3)</code> 范围震退。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_bandit_visuals_policy.png" alt="UE 5.8 DataAsset 编辑器打开 DA_Bandit_Visuals 并过滤 Anims，展示 TargetExecutionAnims 为空、AcceptExecutorAnims 勾选、OwnAnimsReplaceExecutorAnims 未勾选">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_Bandit_Visuals</code>（过滤 <code>Anims</code>）：</strong>通用山贼策略——<code>TargetExecutionAnims = 0</code>、<code>Accept Executor Anims = true</code>、<code>Own Anims Replace = false</code>，100% 走主角武器池。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_spearman_visuals_policy.png" alt="UE 5.8 DataAsset 编辑器打开 DA_SpearMan_Visuals 并过滤 Anims，展示 TargetExecutionAnims 指向 DA_Execution_SpearMan_Purple_01 且 OwnAnimsReplaceExecutorAnims 已勾选">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_SpearMan_Visuals</code>（过滤 <code>Anims</code>）：</strong>紫衣枪兵覆写策略——绑定 <code>DA_Execution_SpearMan_Purple_01</code> 并勾选 <code>Own Anims Replace Executor Anims</code>。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_montage_exec_spearman.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_Hun_SpearMan_GEx_01，展示 Track 1 MotionWarp 轨道上离线烘焙的 4 段 MotionWarping 通知">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_Hun_SpearMan_GEx_01</code>：</strong>攻方 <code>MotionWarp</code> 轨道上离线烘焙了 4 段 <code>URootMotionModifier_SkewWarp</code>（目标名 <code>"Execution"</code>）。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_montage_exec_double2.png" alt="UE 5.8 Montage 编辑器打开 AM_PBZ_Hun_Double_BEx_02，展示 MotionWarp 与 MotionWarp2 双轨自动避让同起点冲突及视口内 Execution 目标标签">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_PBZ_Hun_Double_BEx_02</code>：</strong>离线构建器自动将同起点 <code>0.0 s</code> 的两段 <code>SkewWarp</code> 分派至 <code>MotionWarp</code> 与 <code>MotionWarp2</code>，防止被引擎折返至 Track 0。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_exec_da_spearman.png" alt="UE 5.8 DataAsset 编辑器打开 DA_Execution_SpearMan_Purple_01 并过滤 Sec，展示夺枪起止时间、EndShock、ToLie、SoftLock 与运镜时间配置">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_Execution_SpearMan_Purple_01</code>（过滤 <code>Sec</code>）：</strong>完整保存阶段时长、<code>1.4023 s</code> 夺枪窗口、<code>3.1852 s</code> <code>EndShock</code>、<code>3.7553 s</code> <code>ToLie</code> 与 <code>0.5517–4.2526 s</code> 运镜区间。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_exec_da_tang01.png" alt="UE 5.8 DataAsset 编辑器打开 DA_Execution_TangBlade_01 并过滤 Ratio，展示 0.25 低血线、3/2 攻受 Warp 窗口、0 秒夺枪与 4 段处决弹道">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_Execution_TangBlade_01</code>（过滤 <code>Ratio</code>）：</strong>展示 <code>LowHealthExecuteRatio = 0.25</code>、3/2 攻受对齐窗、<code>StealWeaponDurationSec = 0</code> 与 4 段处决弹道伤害比例。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-execution-slope">
+      <summary>PBZExecutionComponent.cpp (L270–298 &amp; L874–904 &amp; L1043–1083) · 处决策略合并、双脚中点坡面探测与 MeshZ 贴坡补偿</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZExecutionComponent.cpp · L270–298, L874–904 &amp; L1043–1083</div>
+      <pre><code class="language-cpp">// [GetResolvedExecutionCandidates] 目标覆写 vs 武器池合并策略
+const bool bHasTargetAnims = !TargetPool.IsEmpty();
+for (UPBZExecutionDataAsset* Cfg : TargetPool) OutCandidates.AddUnique(Cfg);
+
+const bool bIncludeExecutorAnims = Policy.bAcceptExecutorAnims
+	&amp;&amp; !(bHasTargetAnims &amp;&amp; Policy.bOwnAnimsReplaceExecutorAnims);
+if (bIncludeExecutorAnims)
+{
+	for (UPBZExecutionDataAsset* Cfg : WeaponPool) OutCandidates.AddUnique(Cfg);
+}
+
+// [TraceGroundZUnderCharacter] 取 foot_l / foot_r 双脚连续中点（限幅 60cm 防探出斜坡边缘）做地形探测
+if (bHasL &amp;&amp; bHasR)
+{
+	const FVector FootL = Mesh-&gt;GetBoneLocation(TEXT("foot_l"));
+	const FVector FootR = Mesh-&gt;GetBoneLocation(TEXT("foot_r"));
+	FVector Offset2D = (0.5 * (FootL + FootR)) - ActorLoc;
+	Offset2D.Z = 0.0;
+	if (Offset2D.Size() &gt; 60.0) Offset2D = Offset2D.GetSafeNormal() * 60.0;
+	SampleXY = FVector(ActorLoc.X + Offset2D.X, ActorLoc.Y + Offset2D.Y, ActorLoc.Z);
+	OutLowestFootZ = 0.5 * (FootL.Z + FootR.Z);
+}
+
+// [UpdateSlopeMeshZCompensation] 按 GroundZ - CapsuleBottomZ 计算 ±45cm 钳制补偿并写入双方 Mesh.RelativeLocation.Z
+ComputeSlopeMeshZOffsets(
+	bExecHit ? ExecGroundZ : ExecCapBottom,
+	bVicHit  ? VicGroundZ  : VicCapBottom,
+	ExecCapBottom, VicCapBottom, /*MaxCompensationCm*/ 45.0f, ExecOffset, VicOffset);
+
+if (USkeletalMeshComponent* ExecMesh = Executor-&gt;GetMesh())
+{
+	FVector Rel = ExecMesh-&gt;GetRelativeLocation();
+	Rel.Z = SavedExecutorMeshZ + ExecOffset;
+	ExecMesh-&gt;SetRelativeLocation(Rel);
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 06 慢放锁帧运镜、写实暗血喷溅与地面血泊贴花 ==================== -->
+  <section id="cinematic">
+    <div class="num"><span>06</span> 慢放锁帧处决运镜、写实暗血喷溅、地面贴花与音频层级</div>
+    <h2>让最后一刀真正有电影感：运镜零漂移、骨骼贴表暗血与 2×2 SubUV 血泊</h2>
+    <p>
+      双人处决的动作对齐做好了，如果镜头和血迹拉胯，观感立刻大打折扣。M4 在表现层重点攻克了四个真实开发痛点：
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>架构图 · M4 四通道电影级处决与受击表现管线</span>
+        <small>慢放锁帧运镜 · 骨骼前表暗血喷溅 · 2×2 SubUV 延迟贴花 · 分级相机震动与防重叠人声</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 282" role="img" aria-label="CodePBZ M4 处决运镜、暗血喷溅、地面贴花与音频反馈架构图">
+          <!-- Card 1: Camera -->
+          <rect x="16" y="18" width="474" height="114" rx="9" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="34" y="40" font-size="11.5" font-weight="700" fill="#2049b8">① 慢放锁帧 10 关键帧处决运镜（PBZCameraComponent）</text>
+          <text x="34" y="61" font-size="10.2" fill="#142747">• 直接采样 Montage_GetPosition() → 0.2×/0.08× 慢放期关键帧零漂移</text>
+          <text x="34" y="79" font-size="10.2" fill="#142747">• 锁定起手战线角 ExecAnchorYawDeg + 68° → 双人错身穿插绝不翻转 180°</text>
+          <text x="34" y="97" font-size="10.2" fill="#142747">• 帧 0 拍摄入场姿态快照 + 未缩放 CamDeltaTime 平滑淡入淡出（0.20s）</text>
+          <text x="34" y="115" font-size="10.2" fill="#4f607a">• 全程经 BoomCollisionSolver 防穿墙/穿斜坡探测，保留 160–230cm 特写距</text>
+
+          <!-- Card 2: Blood Spray -->
+          <rect x="510" y="18" width="474" height="114" rx="9" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="528" y="40" font-size="11.5" font-weight="700" fill="#b82925">② 骨骼前表写实暗血喷溅（M_PBZ_BloodSpray）</text>
+          <text x="528" y="61" font-size="10.2" fill="#142747">• ResolveVictimBloodAnchor() 吸附受击躯干骨并前推至胸前表面（12–18cm）</text>
+          <text x="528" y="79" font-size="10.2" fill="#142747">• BLEND_Masked + MSM_Unlit（Clip 0.3333），暗血色调 R:1.0→0.45 零发粉</text>
+          <text x="528" y="97" font-size="10.2" fill="#142747">• 肉体命中刻意关闭点光源（LightScale = 0）防白地面被染成荧光粉光晕</text>
+          <text x="528" y="115" font-size="10.2" fill="#4f607a">• TWeakObjectPtr 静态缓存材质消除每次命中 LoadObject 卡顿</text>
+
+          <!-- Card 3: Blood Decal -->
+          <rect x="16" y="150" width="474" height="114" rx="9" fill="#fffaf0" stroke="#ebd7b0"/>
+          <text x="34" y="172" font-size="11.5" font-weight="700" fill="#8d490b">③ 2×2 SubUV 地面血泊延迟贴花（M_PBZ_BloodDecal）</text>
+          <text x="34" y="193" font-size="10.2" fill="#142747">• MD_DeferredDecal + T_FX_Decal_004_BC 2×2 图集，按 SubUVOffset 随机抽 4 态</text>
+          <text x="34" y="211" font-size="10.2" fill="#142747">• 沿 -ImpactNormal 垂直投影并直接写入 DecalComp 世界旋转（避开 -90° 叠加 Bug）</text>
+          <text x="34" y="229" font-size="10.2" fill="#142747">• 对齐 #3F0100 暗红血泊配色，半径 30–88 cm，12s 后 4s 渐隐，上限 24 枚循环淘汰</text>
+          <text x="34" y="247" font-size="10.2" fill="#4f607a">• 射线过滤 ImpactNormal.Z ≥ 0.45，同时完美贴合平地与 21° 靶场斜坡</text>
+
+          <!-- Card 4: Camera Shake & Audio -->
+          <rect x="510" y="150" width="474" height="114" rx="9" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="528" y="172" font-size="11.5" font-weight="700" fill="#056b5c">④ 分级冲击震屏与 41 段 M4 音频层级控制</text>
+          <text x="528" y="193" font-size="10.2" fill="#142747">• 10 档参数化震屏：AttackLevel0..4（Lv4 叠加 Perlin + Wave 冲击）与 HitLevel1..4</text>
+          <text x="528" y="211" font-size="10.2" fill="#142747">• 41 段 M4 音频：主角轻重受击 8、枪兵受击/死亡 7、5 套处决与血溅/倒地 26</text>
+          <text x="528" y="229" font-size="10.2" fill="#142747">• 同角色非致命受击人声 0.90s 节流 + 单声道替换（绝不叠音），死亡人声免节流</text>
+          <text x="528" y="247" font-size="10.2" fill="#4f607a">• 校准增益层级：NPC 受击 VO 0.22 退居刀剑肉体打击音之后，处决终结血溅 0.68</text>
+        </svg>
+      </div>
+    </div>
+
+    <h3>四个实测踩坑与干净解法</h3>
+    <ul>
+      <li><strong>为什么处决运镜在慢放时会提前演完、错身时会猛然翻转 180°？</strong> 早期用未缩放计时推进运镜时，一旦进入夺枪 <code>0.2× / 0.08×</code> 全局慢放，运镜时间轴会跑得比动画快 10 倍导致镜头提前切走；改在 <code>ApplyExecutionCamera()</code> 中直接读取 <code>Anim-&gt;Montage_GetPosition(ExecutionCameraMontage)</code> 采样关键帧（同时保留未缩放 <code>CamDeltaTime</code> 驱动开场/收尾淡入淡出），彻底消除慢放漂移。此外在起手瞬间锁定 <code>ExecAnchorYawDeg</code> 战线朝向，攻防双方在唐刀/双刀处决中高速错身换位时镜头稳如磐石。</li>
+      <li><strong>为什么常规受击血雾容易飘在空中或埋进脊柱里？</strong> 击倒或处决动捕会让角色骨骼网格大幅偏离胶囊中心。<code>APBZClashBurst::ResolveVictimBloodAnchor()</code> 遍历 <code>spine_03 / spine_04 / spine_02 / pelvis</code> 等候选骨，吸附到最近躯干骨并将采样点沿攻方方向前推至少 <code>12 cm</code>（上限 <code>18 cm</code>），确保血雾始终从胸前创口喷出；同时肉体受击特效主动将 <code>PointLight</code> 强度设为 <code>0</code>，避免明亮靶场地面被点光洗成不自然的荧光粉。</li>
+      <li><strong><code>ADecalActor</code> 投影方向踩坑</strong>：UE 的 <code>ADecalActor</code> 构造函数默认在其 <code>UDecalComponent</code> 上挂了 <code>-90°</code> 局部 Pitch。若直接给 Actor 传 <code>(-GroundHit.ImpactNormal).Rotation()</code> 会叠加成 <code>-180°</code> 导致血泊侧贴甚至消失！正确做法是以 <code>FRotator::ZeroRotator</code> 生成 Actor，再直接对 <code>DecalComp-&gt;SetWorldRotation(DecalRot)</code> 赋值并按 <code>SubUVOffset</code> 切换 2×2 图集四格。</li>
+      <li><strong>受击语音防重叠</strong>：双刀 8 连斩如果每刀都播一遍惨叫，听感瞬间变成噪音。<code>PlayHurtOrDeathVO()</code> 为每个角色维护 <code>0.90 s</code> 节流冷却与单个 <code>ActiveVOAudioComponent</code> 引用，新语音到来先停旧声，而致命 <code>DeathVO</code> 永远豁免冷却保证收尾干脆。</li>
+    </ul>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m4_blood_decals.png" alt="M4 实机处决收尾地面暗红血泊贴花与旁观山贼被 EndShock 震退定格画面">
+        </button>
+        <figcaption><strong>实机定格 · 2×2 SubUV 地面血泊贴花与收尾构图：</strong>多枚不同朝向与子图集偏移的暗红血泊（<code>#3F0100</code>）自然铺展在主角与受刑山贼脚下，后方两名山贼正被 <code>EndShock</code> 震退。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m4_mat_blood_decal.png" alt="UE 5.8 材质编辑器打开 M_PBZ_BloodDecal 展示 Deferred Decal 材质域、TranslucentGreyTransmittance 混合模式与 2x2 暗红血泊预览">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>M_PBZ_BloodDecal</code>：</strong>左侧 Details 清晰可见 <code>Material Domain = Deferred Decal</code>，通过 <code>SubUVOffset</code> 向量参数在 <code>T_FX_Decal_004_BC</code> 2×2 图集上随机截取 4 种血泊轮廓。</figcaption>
+      </figure>
+    </div>
+
+    <figure class="ue compact">
+      <button type="button" class="photo">
+        <img src="media/ue_m4_mat_blood_spray.png" alt="UE 5.8 材质编辑器打开 M_PBZ_BloodSpray 展示 Surface 域、Masked 混合、Unlit 光照模型与双面暗红血雾预览球">
+      </button>
+      <figcaption><strong>UE 编辑器 · <code>M_PBZ_BloodSpray</code>：</strong>采用 <code>Surface / Masked / Unlit / Two Sided</code> 组合（<code>OpacityMaskClipValue = 0.3333</code>），保证暗红动脉血雾剪影锐利，绝不随环境光漂白或发粉。</figcaption>
+    </figure>
+
+    <details class="source" id="src-camera-blood">
+      <summary>PBZCameraComponent.cpp (L610–658) &amp; PBZClashBurst.cpp (L145–176) · 慢放锁帧采样处决运镜与 ADecalActor 正确投影旋转</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Camera/PBZCameraComponent.cpp · L610–658 &amp; Combat/PBZClashBurst.cpp · L145–176</div>
+      <pre><code class="language-cpp">// [PBZCameraComponent.cpp] 处决运镜直接采样 Montage 实际播放位置，在 0.2×/0.08× 慢放期间零漂移
+float SampleTime = ExecutionCameraElapsedSec;
+if (const ACharacter* Char = Cast&lt;ACharacter&gt;(OwnerPawn))
+{
+	if (const UAnimInstance* Anim = Char-&gt;GetMesh() ? Char-&gt;GetMesh()-&gt;GetAnimInstance() : nullptr)
+	{
+		if (ExecutionCameraMontage.IsValid() &amp;&amp; Anim-&gt;Montage_IsPlaying(ExecutionCameraMontage.Get()))
+		{
+			SampleTime = Anim-&gt;Montage_GetPosition(ExecutionCameraMontage.Get());
+			ExecutionCameraElapsedSec = SampleTime;
+		}
+	}
+}
+// 锁定起手战线朝向 ExecAnchorYawDeg + 68°，避免双人错身穿插时镜头 180° 翻转
+const FRotator SideFrameRot(0.0f, ExecAnchorYawDeg + 68.0f, 0.0f);
+const FTransform PairFrame(SideFrameRot, AnchorLoc);
+
+// [PBZClashBurst.cpp] ADecalActor 构造自带 -90° 局部 Pitch，须以 ZeroRotator 生成后直接设 DecalComp 世界旋转
+FRotator DecalRot = (-GroundHit.ImpactNormal).Rotation();
+DecalRot.Roll = static_cast&lt;float&gt;(FMath::RadiansToDegrees(FMath::Atan2(HorizDir.Y, HorizDir.X))) + Random.FRandRange(-25.f, 25.f);
+if (ADecalActor* DecalActor = World-&gt;SpawnActor&lt;ADecalActor&gt;(
+	GroundHit.ImpactPoint + GroundHit.ImpactNormal * 0.5, FRotator::ZeroRotator, SpawnParams))
+{
+	if (UDecalComponent* DecalComp = DecalActor-&gt;GetDecal())
+	{
+		DecalComp-&gt;SetWorldRotation(DecalRot);
+		DecalComp-&gt;DecalSize = FVector(6.0, RadiusCm, RadiusCm);
+		if (UMaterialInstanceDynamic* MID = DecalComp-&gt;CreateDynamicMaterialInstance())
+		{
+			const int32 QuadIdx = (bLethal &amp;&amp; i == 1) ? 3 : ((i + Random.RandRange(0, 3)) &amp; 3);
+			MID-&gt;SetVectorParameterValue(TEXT("SubUVOffset"), FLinearColor((QuadIdx &amp; 1) ? 0.5f : 0.0f, (QuadIdx &amp; 2) ? 0.5f : 0.0f, 0.0f, 0.0f));
+		}
+	}
+}</code></pre>
+    </details>
+
+    <div class="callout" style="margin-top:26px;">
+      <b>下一篇预告（M5）：</b>至此 M1~M4 已经搭建出完整的 3C 操控、双武器连招、预判式拼刀鬼步、受击霸体反馈与双人坡度处决战斗体验。接下来的 M5 将把单挑升级为多敌混战——基于 <strong><code>GameplayStateTree</code>（状态树）</strong>、<strong><code>SmartObjects</code></strong> 与动态进攻令牌调度，构建具备包围占位、轮番压迫与协同防反的敌群战术 AI，敬请期待！
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ 图解教程系列 · M4（受击反馈、霸体对抗与双人坡度处决）· UE 5.8</span>
+  <span style="display:flex;gap:18px;">
+    <a href="../m3/">← 上一篇：M3 拼刀与鬼步教程</a>
+    <a href="../">返回教程系列总览</a>
+  </span>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="章节与代码搜索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节、插件名、CVar、参数或 C++ 源码关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="../shared/tutorial.js"></script>
+<script>
+(() => {
+  const sim = document.getElementById('m4-sim');
+  if (!sim) return;
+
+  const state = {
+    mode: 'hit',
+    weapon: 'Tang',
+    atk: 'Light',
+    endure: 2,
+    chain: 1,
+    shachiBreak: false,
+    att: 'Tang',
+    tgt: 'Bandit',
+    slope: 'Flat',
+    prevVar: false,
+    heroHitstun: false,
+  };
+
+  const SLOMO = {
+    Tang:   { Light: '3 帧 @ 0.40×', Heavy: '6 帧 @ 0.10×', SWT: '4 帧 @ 0.20×', Launch: '6 帧 @ 0.05×' },
+    Double: { Light: '3 帧 @ 0.70×', Heavy: '5 帧 @ 0.20×', SWT: '4 帧 @ 0.50×', Launch: '8 帧 @ 0.10×' },
+  };
+  const BREAK_LV = { Light: 1, Heavy: 2, SWT: 3, Launch: 3 };
+  const DECAY = [1.0, 0.6, 0.3, 0.01];
+
+  const render = () => {
+    for (const b of sim.querySelectorAll('.m4sim-mode')) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+    document.getElementById('m4simHitControls').style.display = state.mode === 'hit' ? 'grid' : 'none';
+    document.getElementById('m4simExecControls').style.display = state.mode === 'exec' ? 'grid' : 'none';
+
+    for (const b of sim.querySelectorAll('.m4sim-wpn')) b.setAttribute('aria-pressed', String(b.dataset.w === state.weapon));
+    for (const b of sim.querySelectorAll('.m4sim-atk')) b.setAttribute('aria-pressed', String(b.dataset.a === state.atk));
+    for (const b of sim.querySelectorAll('.m4sim-endure')) b.setAttribute('aria-pressed', String(Number(b.dataset.e) === state.endure));
+    for (const b of sim.querySelectorAll('.m4sim-chain')) b.setAttribute('aria-pressed', String(Number(b.dataset.c) === state.chain));
+    document.getElementById('m4simShachiBreak').setAttribute('aria-pressed', String(state.shachiBreak));
+
+    for (const b of sim.querySelectorAll('.m4sim-att')) b.setAttribute('aria-pressed', String(b.dataset.att === state.att));
+    for (const b of sim.querySelectorAll('.m4sim-tgt')) b.setAttribute('aria-pressed', String(b.dataset.tgt === state.tgt));
+    for (const b of sim.querySelectorAll('.m4sim-slope')) b.setAttribute('aria-pressed', String(b.dataset.s === state.slope));
+    document.getElementById('m4simPrevVar').setAttribute('aria-pressed', String(state.prevVar));
+    document.getElementById('m4simHeroHitstun').setAttribute('aria-pressed', String(state.heroHitstun));
+
+    let outcome = '';
+    let explain = '';
+    let detail = '';
+    const pills = [];
+
+    if (state.mode === 'hit') {
+      const slomoText = SLOMO[state.weapon][state.atk];
+      const breakLv = BREAK_LV[state.atk];
+      const hold = !state.shachiBreak && state.endure > breakLv;
+      const mult = DECAY[Math.min(state.chain - 1, DECAY.length - 1)];
+
+      if (hold) {
+        outcome = `HyperArmorHold · 霸体抗打断（Endure Lv.${state.endure} > Break ${breakLv}）`;
+        explain = `受击方当前霸体等级（${state.endure}）高于来袭破霸等级（${breakLv}）且未触发杀气破防：敌方蓄力/招式不被中断，但照常扣血与杀气，并触发无缩放 1.0× 完整 ControlRigHit 骨骼回弹、武器顿帧与暗血喷溅。`;
+        detail = `顿帧：${state.weapon === 'Tang' ? 'DT_Slomo_Tang' : 'DT_Slomo_Double'} (${slomoText}) · 骨骼回弹：1.0× 完整平滑后仰`;
+        pills.push('<span class="badge gold">霸体抗打断 Hold</span>', `<span class="badge blue">顿帧 ${slomoText}</span>`, '<span class="badge teal">无缩放 1.0× 回弹</span>');
+      } else if (state.shachiBreak) {
+        outcome = 'Stand.Break + 4.0s 破防脆弱态（强制无视霸体）';
+        explain = '杀气归零触发破防时无条件击穿任何霸体等级！进入破防动作并开启独立计时的 4.0s 破防脆弱期：受击伤害提升至 1.5×，胸口立刻亮出猩红 [E] 可处决标记（Stand.Break 结束后脆弱期继续保留）。';
+        detail = `顿帧：${slomoText} · 易伤倍率：1.50× (4.0s) · 标签：Hitreact.State.Break + CanWeakExecute.Weak`;
+        pills.push('<span class="badge accent">强制破霸体</span>', '<span class="badge accent">4.0s 1.5× 易伤</span>', '<span class="badge gold">开放 [E] 处决</span>');
+      } else if (state.atk === 'Launch') {
+        outcome = `Launchback 状态机（Break ${breakLv} ≥ Endure ${state.endure}）`;
+        explain = '重击飞击穿霸体并进入完整击飞循环：LaunchingBack（LaunchStart → LaunchLoop 0.14s）→ Landing → Lying（0.5s 倒地无敌 Stand.Invulnerable.Lie）→ Getup 起身；骨骼回弹自动抑制以免干扰动捕。';
+        detail = `顿帧：${slomoText} · 叠加回弹：0.0×（抑制保护动捕） · 倒地保护：0.50s`;
+        pills.push('<span class="badge accent">破霸体击飞</span>', `<span class="badge blue">顿帧 ${slomoText}</span>`, '<span class="badge teal">0.5s 倒地无敌</span>');
+      } else {
+        const brokeArmor = state.endure > 0;
+        outcome = brokeArmor
+          ? `HyperArmorShatter · 破霸体打断（Break ${breakLv} ≥ Endure ${state.endure}）`
+          : `10 向受击（FBLRUDM）· 第 ${state.chain} 击硬直倍率 ×${mult.toFixed(2)}`;
+        explain = (brokeArmor ? `破霸体等级 ${breakLv} 击穿敌方 Endure Lv.${state.endure}，强行取消其当前招式并切入全身受击！` : '未触发霸体，按攻防点积与攻击方向标签精确映射至 10 向受击槽位。')
+          + ` 连续第 ${state.chain} 击硬直锁定按倍率 ×${mult.toFixed(2)} 衰减（蒙太奇保持 1.0× 原速播放，不破坏顿帧卡肉），叠加克制 0.28× 骨骼回弹。`;
+        detail = `顿帧：${slomoText} · 连续硬直倍率：×${mult.toFixed(2)} · 叠加回弹：0.28×`;
+        pills.push(brokeArmor ? '<span class="badge accent">击碎霸体</span>' : '<span class="badge teal">10 向 FBLRUDM</span>', `<span class="badge blue">顿帧 ${slomoText}</span>`, `<span class="badge gold">硬直 ×${mult.toFixed(2)}</span>`);
+      }
+    } else {
+      if (state.heroHitstun) {
+        outcome = 'ActivationBlocked · 受击硬直中拦截处决';
+        explain = 'GA_Execution 与 StartPairedExecution 均通过 CharacterState.Hitreact.Active 严格拦截受击硬直期间的 [E] 按键，防止玩家在挨打瞬间抢按处决产生状态穿帮（请先通过 DashEscape 脱身）。';
+        detail = '拦截标签：ActivationBlockedTags 包含 Hitreact.Active / Stand.Break / Executed / Dead';
+        pills.push('<span class="badge accent">安全拦截</span>', '<span class="badge">防状态穿帮</span>');
+      } else {
+        const autoDrawNote = state.att === 'Unarmed' ? '先自动切换拔出上次武装武器（默认唐横刀），再进入选池；' : '';
+        const effWeapon = state.att === 'Double' ? 'Double' : 'Tang';
+        const slopeNote = state.slope === 'Ramp21'
+          ? '21° 斜坡每帧执行双脚中点地面射线，动态写入 ±45cm 钳制 MeshZ（实测峰值 29.29cm / 脚骨残差 3.67cm），结束 100% 归零。'
+          : '平地执行常规 SkewWarp（"Execution"）间距与朝向对齐，MeshZ 补偿接近 0cm。';
+
+        if (state.tgt === 'SpearMan') {
+          outcome = 'Hun_SpearMan_Purple_01 · 紫衣枪兵覆写夺枪处决';
+          explain = autoDrawNote + `紫衣枪兵配置了 bOwnAnimsReplaceExecutorAnims = true，即使主角当前为${effWeapon === 'Double' ? '双刀' : '唐横刀'}姿态仍自动覆写武器池：第 1 帧将主角刀刃收归背后刀鞘，1.402s 夺下红缨长枪挂接 weapon_r，播放 2 段全局慢放（0.20× / 0.08×）与 10 关键帧锁帧运镜。` + slopeNote;
+          detail = '间距：331.3cm · 弹道：3 段 + EndShock 500cm · 归鞘：自动背挂并结束复原';
+          pills.push('<span class="badge accent">目标覆写夺枪</span>', '<span class="badge gold">帧 1 自动归鞘</span>', '<span class="badge blue">0.20× / 0.08× 慢放</span>');
+        } else {
+          const variant = state.prevVar ? '02' : '01';
+          const id = effWeapon === 'Double' ? `Hun_Double_M_${variant}` : `Hun_Tang_M_${variant}`;
+          const hits = id === 'Hun_Double_M_01' ? '8 段双刃连斩 + 0.30× 慢放' : (id === 'Hun_Tang_M_01' ? '4 段劈刺 + 0.50× 慢放' : '4 段快节奏连斩');
+          const dist = id === 'Hun_Double_M_02' ? '123cm（Track 1+2 双轨 Warp）' : (effWeapon === 'Double' ? '182cm' : '180cm');
+          outcome = `${id} · 山贼走主角${effWeapon === 'Double' ? '双刀' : '唐横刀'}武器池`;
+          explain = autoDrawNote + `通用山贼 TargetExecutionAnims 为空且接受攻方池，经 Bandits_Skeleton ↔ SpearMan_Purple_Skeleton 双向兼容直接演绎 ${id}（${hits}）；${state.prevVar ? '检测到 LastExecutedConfig 为 01，反重复逻辑自动切至变体 02！' : '首次抽选变体 01 并记录至 LastExecutedConfig 防连播。'} ` + slopeNote;
+          detail = `对齐间距：${dist} · 跨骨架重定向：AnimationScaled · 终结：EndShock 500cm + 尸体禁用 AutoBlendOut`;
+          pills.push('<span class="badge teal">武器池反重复</span>', `<span class="badge blue">${id}</span>`, '<span class="badge gold">EndShock 500cm</span>');
+        }
+        if (state.slope === 'Ramp21') pills.push('<span class="badge accent">21° 斜坡 MeshZ</span>');
+      }
+    }
+
+    document.getElementById('m4simOutcome').textContent = outcome;
+    document.getElementById('m4simExplain').textContent = explain;
+    document.getElementById('m4simDetail').textContent = detail;
+    document.getElementById('m4simPills').innerHTML = pills.join('');
+  };
+
+  for (const b of sim.querySelectorAll('.m4sim-mode')) b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); });
+  for (const b of sim.querySelectorAll('.m4sim-wpn')) b.addEventListener('click', () => { state.weapon = b.dataset.w; render(); });
+  for (const b of sim.querySelectorAll('.m4sim-atk')) b.addEventListener('click', () => { state.atk = b.dataset.a; render(); });
+  for (const b of sim.querySelectorAll('.m4sim-endure')) b.addEventListener('click', () => { state.endure = Number(b.dataset.e); render(); });
+  for (const b of sim.querySelectorAll('.m4sim-chain')) b.addEventListener('click', () => { state.chain = Number(b.dataset.c); render(); });
+  document.getElementById('m4simShachiBreak').addEventListener('click', () => { state.shachiBreak = !state.shachiBreak; render(); });
+
+  for (const b of sim.querySelectorAll('.m4sim-att')) b.addEventListener('click', () => { state.att = b.dataset.att; render(); });
+  for (const b of sim.querySelectorAll('.m4sim-tgt')) b.addEventListener('click', () => { state.tgt = b.dataset.tgt; render(); });
+  for (const b of sim.querySelectorAll('.m4sim-slope')) b.addEventListener('click', () => { state.slope = b.dataset.s; render(); });
+  document.getElementById('m4simPrevVar').addEventListener('click', () => { state.prevVar = !state.prevVar; render(); });
+  document.getElementById('m4simHeroHitstun').addEventListener('click', () => { state.heroHitstun = !state.heroHitstun; render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

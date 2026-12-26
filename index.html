@@ -22,6 +22,7 @@
       <a href="m1/">M1 教程</a>
       <a href="m2/">M2 教程</a>
       <a href="m3/">M3 教程</a>
+      <a href="m4/">M4 教程</a>
     </nav>
     <div class="nav-tools">
       <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
@@ -41,19 +42,19 @@
         每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
       </p>
       <div class="hero-meta">
-        <span class="chip accent">M1 – M3 已发布 · 3C / 双武器连招 / 拼刀鬼步</span>
-        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / Niagara</span>
-        <span class="chip teal">统一规格持续更新 M4–M5</span>
+        <span class="chip accent">M1 – M4 已发布 · 3C / 双武器连招 / 拼刀鬼步 / 受击霸体与斜坡处决</span>
+        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / Niagara / DeferredDecal</span>
+        <span class="chip teal">统一规格持续更新 M5</span>
       </div>
       <div class="cfg-index">
         <b>快速入口：</b>
         <a href="m1/">M1 武侠 3C 图解 →</a>
         <a href="m2/">M2 双武器战斗图解 →</a>
         <a href="m3/">M3 拼刀与鬼步图解 →</a>
-        <a href="m3/#demo-prehandshake">240ms 预判 3D Debug</a>
-        <a href="m3/#deflect-sim">拼刀鬼步模拟器</a>
-        <a href="m3/#demo-ghost">双人夺枪与红眼鬼步</a>
-        <a href="m3/#demo-npc">枪兵自动防反</a>
+        <a href="m4/">M4 受击霸体与斜坡处决图解 →</a>
+        <a href="m4/#demo-slomo-debug">顿帧与霸体 3D Debug</a>
+        <a href="m4/#m4-sim">霸体与处决策略模拟器</a>
+        <a href="m4/#demo-exec-debug">21° 斜坡探针与 EndShock</a>
       </div>
     </div>
     <div>
@@ -108,13 +109,25 @@
         <a class="hub-cta" href="m3/">打开 M3 完整图解教程 →</a>
       </article>
 
+      <article class="hub-card active">
+        <div class="hero-meta" style="margin-top:0;">
+          <span class="badge teal">已发布 · 可在线阅读</span>
+          <span class="badge">M4</span>
+        </div>
+        <h3 style="margin:4px 0;">M4：统一顿帧、霸体对抗、破防脱身与 21° 斜坡同步处决</h3>
+        <p style="font-size:15px;color:#405572;">
+          完整拆解 <code>UPBZSlomoSubsystem</code> 双栈时间缩放仲裁与 <code>Slomo_Hit_New</code> 负值回弹曲线、独立无缩放副 Tick 与 <code>FAnimNode_PBZHitTremble</code>（<code>spine_03 → head</code> 刚性公转 + 15 骨根级 <code>CounterScale</code>）、霸体对抗与 10 向受击衰减、解耦 <code>4.0s 1.5×</code> 破防脆弱与 <code>DashEscape</code> 预检脱困、通用山贼跨骨架兼容与五变体处决选池（唐刀×2 / 双刀×2 / 紫衣枪兵夺枪覆写）、<code>21°</code> 斜坡实时 <code>MeshZ</code> 贴地（误差 <code>3.67 cm</code>）、<code>EndShock (500 cm)</code>、慢放锁帧运镜与 2×2 SubUV 暗血贴花（含 5 段实机/3D Debug 视频、13 张 UE 编辑器实拍与双模式交互模拟器）。
+        </p>
+        <a class="hub-cta" href="m4/">打开 M4 完整图解教程 →</a>
+      </article>
+
       <article class="hub-card planned">
         <div class="hero-meta" style="margin-top:0;">
-          <span class="badge">M4 – M5 规划中</span>
+          <span class="badge">M5 规划中</span>
         </div>
-        <h3 style="margin:4px 0;">M4–M5：双人同步处决与群战 AI 协同调度</h3>
+        <h3 style="margin:4px 0;">M5：敌我共用基类的枪兵/群战战术 AI 与协同调度</h3>
         <p style="font-size:15px;color:#405572;">
-          覆盖 <code>ContextualAnimation</code> + <code>MotionWarping</code> 坡度对齐处决，以及 <code>GameplayStateTree</code> 敌人进攻令牌调度。
+          覆盖 <code>GameplayStateTree</code> 战术决策、<code>SmartObjects</code> 占位交互以及动态进攻令牌协同调度。
         </p>
       </article>
     </div>
@@ -154,6 +167,7 @@
     <a href="m1/">阅读 M1 教程 →</a>
     <a href="m2/">阅读 M2 教程 →</a>
     <a href="m3/">阅读 M3 教程 →</a>
+    <a href="m4/">阅读 M4 教程 →</a>
   </span>
 </footer>
 
