@@ -75,6 +75,7 @@ codepbz-tutorial/
 
 - **视频**：H.264 MP4（`libx264 -profile:v high -pix_fmt yuv420p -crf 23 -movflags +faststart -an`），`1280×720` @ `30fps`，单个文件控制在 **1.5–5 MB**（严禁超过 10 MB），并配 `poster` 封面图及多档慢放控件（`0.25×` / `0.5×` / `1×`）与关键时刻跳转按钮。
 - **截图**：UE 5.8 编辑器窗口实拍截图（`PNG` 或高质量 `JPG`），禁止用示意图替代真实的 UE 配置/编辑器面板截图；每张截图均须绑定 `.photo` 点击全尺寸放大灯箱。
+- **动画通知截图**须在动画编辑器的时间轴上选中正文讲解的动画通知（`AnimNotify`）或区间状态通知（`AnimNotifyState`）。同一张图中要能看到高亮的通知、所在轨道，以及右侧 `Details`（细节）面板展开的关键参数和实际取值。可按分类过滤，避免搜索条件隐藏相关字段。同轨有多段同名通知时，图注须指明选中的是哪一段。
 
 ---
 
@@ -84,4 +85,5 @@ codepbz-tutorial/
 
 1. 运行 `python scripts/validate_site.py`，确认全站零死链、零缺失媒体、零无效锚点、零遗留占位符且所有媒体符合体积预算。
 2. 在本地静态服务器下验证页面排版、灯箱缩放、视频倍速与时间点跳转、`Ctrl+K` 全文搜索与交互模拟器无控制台报错。
-3. 推送 `main` 后由 `.github/workflows/pages.yml` 自动校验并部署至 GitHub Pages。
+3. 在灯箱中逐张核对动画通知截图。按图注定位高亮项，确认 `Details` 面板中的参数名和数值清晰可读，与正文一致。若仅有轨道总览、右侧留白或选错通知，须重新截取。
+4. 推送 `main` 后由 `.github/workflows/pages.yml` 自动校验并部署至 GitHub Pages。

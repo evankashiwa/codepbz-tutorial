@@ -276,7 +276,30 @@ def capture_hwnd_bgra(hwnd: int, use_screen_blt: bool = False):
     return bytes(buf), w, h
 
 
-def capture_prepared_window(hwnd: int, title: str, out_path: Path):
+def check_endure_selection(bgra: bytes, width: int, height: int):
+    """Reject empty Details panels and missed clicks before replacing the tutorial image."""
+    if (width, height) != (1600, 960):
+        raise RuntimeError("Endure notify selection requires the 1600x960 Montage editor layout")
+
+    # UE 5.8's dark theme draws a blue selection over the purple notify. Inspect
+    # only the first window of PBZ_Track_3, excluding handles and adjacent rows.
+    selected = 0
+    for y in range(786, 805):
+        for x in range(658, 735):
+            pos = (y * width + x) * 4
+            b, g, r = bgra[pos:pos + 3]
+            if b > 150 and g > 95 and r < 75:
+                selected += 1
+    # Look for text in the value column, below the search box and category names.
+    value_rows = sum(
+        any(bgra[(y * width + x) * 4 + 2] > 145 for x in range(1360, 1500))
+        for y in range(200, 450)
+    )
+    if selected < 30 or value_rows < 12:
+        raise RuntimeError(f"Check Endure selection and Details values ({selected=}, {value_rows=})")
+
+
+def capture_prepared_window(hwnd: int, title: str, out_path: Path, check=None):
     bgra, w, h = capture_hwnd_bgra(hwnd, use_screen_blt=False)
     mean, std = buffer_luma_stats(bgra, w, h) if bgra else (0.0, 0.0)
     if bgra is None or mean < 6.0 or std < 4.0:
@@ -288,6 +311,8 @@ def capture_prepared_window(hwnd: int, title: str, out_path: Path):
         unreal.log_error(f"[UE-SHOT-M4] Capture failed for {out_path.name}")
         return False
 
+    if check:
+        check(bgra, w, h)
     write_png_from_bgra(out_path, w, h, bgra)
     unreal.log(f"[UE-SHOT-M4] Saved {out_path.name} ({w}x{h}) from window {title!r}")
     return True
@@ -353,29 +378,45 @@ class M4EditorScreenshotRunner:
                 "delay": 3.5,
                 "hint": "AM_PBZ_SpearMan_Skill_01_BlueEye",
                 "fn": lambda: self.open_asset("/Game/PBZ/Animation/Montages/SpearMan/AM_PBZ_SpearMan_Skill_01_BlueEye"),
+                "check": check_endure_selection,
                 "ui": [
                     ("post_click", 573, 902, 0.30),
                     ("post_click", 478, 902, 0.35),
+                    # First PBZ_Track_3 window, PBZ|Endure: Endure Level 2, Poise Multiplier 1.5.
+                    ("post_click", 695, 795, 0.50),
+                    ("post_click", 1260, 152, 0.30),
+                    ("post_type", "Endure", 0.75),
                 ],
             },
             {
-                "name": "ue_m4_montage_exec_spearman.png",
-                "delay": 3.6,
-                "hint": "AM_PBZ_Hun_SpearMan_GEx_01",
-                "fn": lambda: self.open_asset("/Game/PBZ/Combat/Montages/Execution/AM_PBZ_Hun_SpearMan_GEx_01"),
+                "name": "ue_m4_escape_heroconfig.png",
+                "delay": 3.2,
+                "hint": "DA_HeroConfig_Hun",
+                "fn": lambda: self.open_asset("/Game/PBZ/Character/DA_HeroConfig_Hun"),
                 "ui": [
-                    ("post_click", 573, 902, 0.30),
-                    ("post_click", 478, 902, 0.35),
+                    ("click", 220, 152, 0.35),
+                    ("click", 220, 152, 0.35),
+                    ("type", "Escape", 0.80),
                 ],
             },
             {
-                "name": "ue_m4_montage_exec_double2.png",
-                "delay": 3.6,
-                "hint": "AM_PBZ_Hun_Double_BEx_02",
-                "fn": lambda: self.open_asset("/Game/PBZ/Combat/Montages/Execution/AM_PBZ_Hun_Double_BEx_02"),
+                "name": "ue_m4_montage_roll_escape.png",
+                "delay": 4.8,
+                "hint": "AM_Hun_Tang_Roll_B",
+                "fn": lambda: self.open_asset("/Game/PBZ/Combat/Escape/AM_Hun_Tang_Roll_B"),
                 "ui": [
-                    ("post_click", 573, 902, 0.30),
-                    ("post_click", 478, 902, 0.35),
+                    ("post_click", 573, 902, 0.35),
+                    ("post_click", 478, 902, 0.40),
+                ],
+            },
+            {
+                "name": "ue_m4_exec_da_double02.png",
+                "delay": 2.6,
+                "hint": "DA_Execution_DoubleBlade_02",
+                "fn": lambda: self.open_asset("/Game/PBZ/Combat/DA_Execution_DoubleBlade_02"),
+                "ui": [
+                    ("click", 120, 152, 0.30),
+                    ("type", "Speed", 0.70),
                 ],
             },
             {
@@ -395,7 +436,7 @@ class M4EditorScreenshotRunner:
                 "fn": lambda: self.open_asset("/Game/PBZ/Combat/DA_Execution_TangBlade_01"),
                 "ui": [
                     ("click", 120, 152, 0.30),
-                    ("type", "Ratio", 0.70),
+                    ("type", "Regen", 0.70),
                 ],
             },
             {
@@ -405,7 +446,7 @@ class M4EditorScreenshotRunner:
                 "fn": lambda: self.open_asset("/Game/PBZ/Character/DA_Bandit_Visuals"),
                 "ui": [
                     ("click", 120, 152, 0.30),
-                    ("type", "Anims", 0.70),
+                    ("type", "Exec", 0.70),
                 ],
             },
             {
@@ -415,7 +456,17 @@ class M4EditorScreenshotRunner:
                 "fn": lambda: self.open_asset("/Game/PBZ/Character/DA_SpearMan_Visuals"),
                 "ui": [
                     ("click", 120, 152, 0.30),
-                    ("type", "Anims", 0.70),
+                    ("type", "Exec", 0.70),
+                ],
+            },
+            {
+                "name": "ue_m4_hitreactset_bandit.png",
+                "delay": 2.6,
+                "hint": "DA_HitReactSet_Bandit",
+                "fn": lambda: self.open_asset("/Game/PBZ/Combat/DA_HitReactSet_Bandit"),
+                "ui": [
+                    ("click", 120, 152, 0.30),
+                    ("type", "Sound", 0.70),
                 ],
             },
             {
@@ -499,7 +550,7 @@ class M4EditorScreenshotRunner:
                 self.active_hwnd, self.active_title, _, _ = win
                 prepare_window(self.active_hwnd)
                 self.ui_queue = list(task.get("ui") or [])
-                self.wait_until = now + 0.35
+                self.wait_until = now + 0.65
                 self.phase = "ui" if self.ui_queue else "capture"
 
             elif self.phase == "ui":
@@ -532,7 +583,7 @@ class M4EditorScreenshotRunner:
                 if now < self.wait_until:
                     return
                 try:
-                    capture_prepared_window(self.active_hwnd, self.active_title, OUT_DIR / task["name"])
+                    capture_prepared_window(self.active_hwnd, self.active_title, OUT_DIR / task["name"], task.get("check"))
                 except Exception:
                     unreal.log_error(f"[UE-SHOT-M4] Capture failed for {task['name']}:\n" + traceback.format_exc())
                 self.step_idx += 1
