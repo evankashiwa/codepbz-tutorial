@@ -21,7 +21,7 @@
       <a href="#plugins">01 引擎机制</a>
       <a href="#slomo">02 顿帧音效</a>
       <a href="#hitreact">03 霸体回弹</a>
-      <a href="#break">04 破防脱身</a>
+      <a href="#break">04 受击脱身</a>
       <a href="#execution">05 双人处决</a>
       <a href="#cinematic">06 运镜血迹</a>
     </nav>
@@ -42,7 +42,7 @@
         前面三篇依次完成了 <strong>3C</strong>（Character 角色、Control 操控、Camera 相机）、双武器近战连招与预判式拼刀。到了 M4，重点转向近战结算的后半程：<strong>刀刃命中目标之后，顿帧、音效、霸体、受击状态机和双人处决怎么协同工作</strong>。
       </p>
       <p class="lead" style="margin-top:10px;">
-        全篇围绕五条主线展开：用统一的时间缩放子系统和负值回弹曲线拉开唐横刀与双刀的命中节奏；将玩家受击的等级判定与敌兵的数值韧性槽分开处理，并衔接鬼步 <code>4.0 s</code> 禁止反制；拆清普通受击闪避、倒地四向受身与天赋破防后撤三条独立脱身窗口；在不做开播瞬移的前提下，用攻受双方各自的时间轴曲线与 <code>21°</code> 斜坡贴地修正完成 5 套双人处决；最后解决处决镜头自动拉距、胸前血雾锚点与地面血迹贴花等表现层问题。
+        全篇围绕五条主线展开：用统一的时间缩放子系统和负值回弹曲线拉开唐横刀与双刀的命中节奏；将玩家受击的等级判定与敌兵的数值韧性槽分开处理，并衔接鬼步 <code>4.0 s</code> 禁止反制；讲解三种受击脱身机制，包括普通受击后的闪避、倒地或起身时的四向翻滚，以及点出天赋后的破防后撤；在不做开播瞬移的前提下，用攻受双方各自的时间轴曲线与 <code>21°</code> 斜坡贴地修正完成 5 套双人处决；最后解决处决镜头自动拉距、胸前血雾锚点与地面血迹贴花等表现层问题。
       </p>
       <p class="lead" style="margin-top:10px;">
         本文基于 <strong>UE 5.8</strong>（Unreal Engine 5.8，虚幻引擎 5.8），配合 <strong>15 张编辑器实拍截图</strong>、<strong>5 段实机与 3D Debug 录屏</strong>、<strong>11 幅离线 SVG 技术图解</strong>、<strong>霸体与处决交互模拟器</strong>及对应 C++ 源码摘录，逐层拆解 M4 的完整实现。
@@ -56,7 +56,7 @@
         <b>直达重点：</b>
         <a href="#demo-slomo-debug">顿帧、韧性槽与 10 向受击 3D Debug</a>
         <a href="#m4-sim">霸体削韧与处决模拟器</a>
-        <a href="#demo-break-escape">破防 [E]、击飞倒地与三类脱身</a>
+        <a href="#demo-break-escape">破防 [E]、倒地翻滚与破防后撤</a>
         <a href="#demo-bandit-exec">山贼武器池处决与双刀变速缩放</a>
         <a href="#demo-ramp-steal">21° 斜坡紫衣枪兵夺枪处决</a>
         <a href="#demo-exec-debug">远距隔离、斜坡探针与 500cm 震退 Debug</a>
@@ -86,7 +86,7 @@
           <tr><td><strong>CannotCounter</strong></td><td>GE_CannotCounter (4.0 s)</td><td>鬼步命中目标后单独施加的 4 秒禁止反制效果，使对方 0–2 级临时霸体失效，并阻止 AI 受击恢复后直接举枪格挡（3 级霸体保留）</td></tr>
           <tr><td><strong>HitTremble / ControlRigHit</strong></td><td>Additive Unscaled Bone Recoil</td><td>不受顿帧时间缩放影响的骨骼受击回弹：按受击部位沿样条曲线驱动局部后仰与位移，角色定格时身体仍保持弹性</td></tr>
           <tr><td><strong>FBLRUDM（10 向受击）</strong></td><td>Front/Back × Up/Mid/Down/Left/Right</td><td>正面和背面各细分上、中、下、左、右共 10 个受击动画槽位，配合 <code>0.45 s</code> 连续受击硬直衰减</td></tr>
-          <tr><td><strong>Roll / BreakEscape</strong></td><td>4-Way Recovery Roll / Talent Break Escape</td><td>倒地或起身阶段触发的四向原动作受身翻滚（无冷却），以及装备天赋后普通破防自动触发的专属后撤（<code>0.6696 s</code> 无敌、<code>0.65 s</code> 冷却）</td></tr>
+          <tr><td><strong>Roll / BreakEscape</strong></td><td>4-Way Recovery Roll / Talent Break Escape</td><td>倒地或起身时可以向前、后、左、右翻滚（无冷却）。点出相应天赋后，主角在普通破防的下一帧自动后撤（<code>0.6696 s</code> 无敌、<code>0.65 s</code> 冷却）</td></tr>
           <tr><td><strong>UPBZExecutionWarp</strong></td><td>Custom URootMotionModifier</td><td>继承自 UE 官方 <code>URootMotionModifier</code> 的处决根运动修正器，按攻击方与受击方各自的时间轴曲线和实时连线逐帧计算位移与转向</td></tr>
           <tr><td><strong>Rate Timeline / SubStepper</strong></td><td>Per-Role TimeStretch Curve</td><td>双刀和紫衣枪兵攻受各自独立的变速曲线，每帧按最大 <code>1/120 s</code> 子步积分，只向蒙太奇传入终点位置，避免长帧回绕</td></tr>
           <tr><td><strong>Immortal.Execution</strong></td><td>Pending Death Deferral</td><td>处决期间挂在目标身上的免死标签：前几击把血打到 0 先记为待死，等最后一击结算并发完 <code>+1000</code> 杀气回复后再正式判死</td></tr>
@@ -165,7 +165,7 @@
           <text x="509" y="74" text-anchor="middle" font-size="10.5" font-weight="700" fill="#142747">10 向受击 + 连续衰减</text>
           <text x="509" y="92" text-anchor="middle" font-size="9.5" fill="#056b5c">0.45s 窗 · [0.6, 0.3, 0.01]</text>
           <rect x="428" y="118" width="162" height="78" rx="6" fill="#eaf1ff" stroke="#9ab8ee"/>
-          <text x="509" y="137" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2049b8">三类独立脱身窗口</text>
+          <text x="509" y="137" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2049b8">三种受击脱身机制</text>
           <text x="509" y="155" text-anchor="middle" font-size="9.4" fill="#142747">普通受击 → 常规闪避</text>
           <text x="509" y="171" text-anchor="middle" font-size="9.4" fill="#142747">倒地/起身 → 四向翻滚 Roll</text>
           <text x="509" y="187" text-anchor="middle" font-size="9.2" fill="#2049b8">天赋破防 → 下一帧后撤</text>
@@ -233,7 +233,7 @@
         <tbody>
           <tr><td><strong>统一时间缩放</strong></td><td><code>Combat/PBZSlomoSubsystem.*</code></td><td class="numcol">1 WorldSubsystem</td><td>全局慢放与逐角色顿帧双栈管理，兼容 GameTime（M3）与 RealTime（M4），触发当帧不扣时长</td></tr>
           <tr><td><strong>霸体与行动韧性</strong></td><td><code>AbilitySystem/PBZActionPoise.h</code> · <code>PBZAbilitySystemComponent.cpp</code></td><td class="numcol">19 段敌兵霸体窗</td><td>玩家按等级判定、敌兵按 <code>200/300/600 × 倍率</code> 扣减数值槽；鬼步命中附加 4 秒 <code>GE_CannotCounter</code></td></tr>
-          <tr><td><strong>受击回弹与脱身</strong></td><td><code>Combat/PBZHitReactComponent.*</code> · <code>Character/PBZDodgeComponent.*</code> · <code>Animation/PBZAnimNode_HitTremble.*</code></td><td class="numcol">4 套 HitReactSet<br>9 个脱身蒙太奇</td><td>独立无缩放 Tick、7 部位骨骼回弹、15 骨 <code>CounterScale</code>、<code>0.45 s</code> 连续衰减与三类脱身窗口</td></tr>
+          <tr><td><strong>受击回弹与脱身</strong></td><td><code>Combat/PBZHitReactComponent.*</code> · <code>Character/PBZDodgeComponent.*</code> · <code>Animation/PBZAnimNode_HitTremble.*</code></td><td class="numcol">4 套 HitReactSet<br>9 个脱身蒙太奇</td><td>独立无缩放 Tick、7 部位骨骼回弹、15 骨 <code>CounterScale</code>、<code>0.45 s</code> 连续衰减与三种受击脱身机制</td></tr>
           <tr><td><strong>双人时间轴处决</strong></td><td><code>Combat/PBZExecutionComponent.*</code> · <code>PBZExecutionWarp.*</code> · <code>PBZExecutionHealth.*</code></td><td class="numcol">5 套 Execution DA<br>11 条对位时间轴</td><td>分难度血线、近/远处决隔离、配对防重、双方独立 <code>Rate</code> 变速、免死延迟判死与 <code>21°</code> 斜坡贴地</td></tr>
           <tr><td><strong>离线构建蒙太奇</strong></td><td><code>/Game/PBZ/Combat/{Montages,Escape}/</code></td><td class="numcol">141 个 M4 蒙太奇<br>+ 9 脱身 + 47 山贼</td><td>130 个受击 + 11 个双人处决（含 <code>KeepHead</code> 备用轨，死亡和处决受击方关闭 <code>AutoBlendOut</code>）+ 9 个原动作脱身 + 47 个山贼动作</td></tr>
           <tr><td><strong>原生状态标签</strong></td><td><code>Core/PBZGameplayTags.cpp</code></td><td class="numcol">219 项（M4 +25）</td><td>覆盖受击阶段、<code>Hitreact.Phase.Combo</code>、<code>ActionPoise.Break</code>、<code>Stand.CannotCounter</code>、<code>Immortal.Execution</code> 与近/远处决类型</td></tr>
@@ -368,11 +368,11 @@
             </tr>
             <tr>
               <td><code>CharacterState.Hitreact.Phase.Combo</code></td>
-              <td>普通受击到达 <code>ComboTime</code> 后开放的常规闪避窗（不播受身翻滚、不扣破防后撤冷却）</td>
+              <td>普通受击后，到 <code>ComboTime</code> 就能闪避。此时执行常规闪避，不触发倒地翻滚，也不消耗破防后撤的冷却时间</td>
             </tr>
             <tr>
               <td><code>CharacterState.Hitreact.DashEscapeOpen</code></td>
-              <td>倒地（<code>0 s</code>）、起身（<code>0.28 s</code>）与天赋普通破防开放的专属脱身窗口</td>
+              <td>倒地后立即可翻滚，起身动作开始 <code>0.28 s</code> 后也可翻滚。点出天赋后，普通破防会触发自动后撤</td>
             </tr>
             <tr>
               <td><code>CharacterState.Talent.EnableDashEscapeWhenBroken</code></td>
@@ -1143,10 +1143,10 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
     </details>
   </section>
 
-  <!-- ==================== 04 破防血线与受击脱身三窗口 ==================== -->
+  <!-- ==================== 04 破防血线与三种受击脱身机制 ==================== -->
   <section id="break">
-    <div class="num"><span>04</span> 受击状态机、三类脱身窗口与分难度处决血线</div>
-    <h2>击飞倒地状态机、三类独立脱身窗口与分难度处决门槛</h2>
+    <div class="num"><span>04</span> 受击状态机与分难度处决血线</div>
+    <h2>击飞、破防与脱身</h2>
     <p>
       把普通受击、击飞倒地和杀气破防混在同一个开关和冷却里，实战很快就会串态：吃一记轻击后按闪避会误扣破防脱身冷却；倒地起身如果播的是站立闪避动画，角色会瞬间弹起滑步；把所有敌人的处决血线写死成统一常数，也会让未破防的小怪直接被处决。
     </p>
@@ -1219,12 +1219,12 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
           <rect x="608" y="122" width="178" height="72" rx="8" fill="#fff2d9" stroke="#d8a34a" stroke-width="1.6"/>
           <text x="697" y="145" text-anchor="middle" font-size="10.4" font-weight="700" fill="#8d490b">Lying 倒地趴卧</text>
           <text x="697" y="163" text-anchor="middle" font-size="9" fill="#5e401c">挂 Stand.Invulnerable.Lie</text>
-          <text x="697" y="179" text-anchor="middle" font-size="9" font-weight="700" fill="#056b5c">0s 立即开放四向 Roll 受身</text>
+          <text x="697" y="179" text-anchor="middle" font-size="9" font-weight="700" fill="#056b5c">倒地后立即可四向翻滚</text>
 
           <line x1="786" y1="158" x2="814" y2="158" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-smt)"/>
           <rect x="816" y="122" width="168" height="72" rx="8" fill="#edf8f5" stroke="#056b5c"/>
           <text x="900" y="145" text-anchor="middle" font-size="10.4" font-weight="700" fill="#056b5c">Getup 起身</text>
-          <text x="900" y="163" text-anchor="middle" font-size="9" fill="#142747">0.28s 开放四向 Roll 受身</text>
+          <text x="900" y="163" text-anchor="middle" font-size="9" fill="#142747">起身 0.28 秒后可四向翻滚</text>
           <text x="900" y="179" text-anchor="middle" font-size="9" fill="#4f607a">播完回到 None</text>
 
           <!-- Track 3: Break -->
@@ -1243,12 +1243,12 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
       </div>
     </div>
 
-    <h3>2. 三类独立脱身窗口与 9 个原动作蒙太奇</h3>
+    <h3>2. 三种受击脱身机制与 9 个动作蒙太奇</h3>
     <div class="data-table">
       <table>
-        <caption>受击脱身三类窗口的触发条件、无敌时长与冷却对照<span>9 个脱身蒙太奇由 FPBZEscapeMontageBuilder 离线构建，运行时逐段核验源序列</span></caption>
+        <caption>闪避、翻滚和破防后撤的触发条件、无敌时长与冷却时间<span>9 个脱身蒙太奇由 FPBZEscapeMontageBuilder 离线构建，运行时逐段核验源序列</span></caption>
         <thead>
-          <tr><th>窗口类型</th><th>进入时机与状态标签</th><th>播放动作</th><th class="numcol">无敌 / 冷却</th><th>关键规则</th></tr>
+          <tr><th>脱身方式</th><th>进入时机与状态标签</th><th>播放动作</th><th class="numcol">无敌 / 冷却</th><th>关键规则</th></tr>
         </thead>
         <tbody>
           <tr>
@@ -1259,8 +1259,8 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
             <td>保留摇杆方向，直接取消受击后摇，不播翻滚也不消耗 <code>0.65 s</code> 破防脱身冷却</td>
           </tr>
           <tr>
-            <td><strong>B · 倒地/起身受身</strong></td>
-            <td>主角的 <code>LaunchEnd</code> 按 <code>StartLie</code> 时点在 <code>0.5487 s</code> 转入倒地，立即开放受身。起身动作在 <code>0.28 s</code> 开窗。</td>
+            <td><strong>B · 倒地翻滚与起身翻滚</strong></td>
+            <td>主角的落地动画 <code>LaunchEnd</code> 播到 <code>0.5487 s</code> 时，<code>StartLie</code> 通知让主角进入倒地状态。此时按闪避键就能翻滚。如果主角已经开始起身，等 <code>0.28 s</code> 也能翻滚。</td>
             <td><code>AM_Hun_Tang_Roll_{F,B,L,R}</code><br><code>AM_Hun_Unarm_Roll_{F,B,L,R}</code></td>
             <td class="numcol"><code>0.25 s</code> 无敌<br>无冷却</td>
             <td>按镜头相对方向 <code>±45°</code> 选四向（无输入默认 <code>Roll_B</code>），朝向按 <code>0°/180°/90°/-90°</code> 对齐</td>
@@ -1288,11 +1288,11 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
 
     <div class="board">
       <div class="figurehead">
-        <span>图 7 · 三类受击脱身窗口时序图与分难度处决血线门槛</span>
-        <small>普通受击 Combo 闪避 · 倒地 0s / 起身 0.28s 四向受身 · 天赋破防下帧后撤 · Standard &lt;30% / Elite &lt;15% &amp; &lt;20%</small>
+        <span>图 7 · 三种受击脱身机制的触发时机与分难度处决血线</span>
+        <small>普通受击后闪避 · 倒地立即翻滚 / 起身 0.28 秒后翻滚 · 天赋触发破防后撤 · Standard &lt;30% / Elite &lt;15% &amp; &lt;20%</small>
       </div>
       <div class="arch-svg">
-        <svg viewBox="0 0 1000 384" role="img" aria-label="受击脱身三窗口时序图与分难度处决血线门槛图">
+        <svg viewBox="0 0 1000 384" role="img" aria-label="三种受击脱身机制的触发时机与分难度处决血线图">
           <defs>
             <marker id="arr-escb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
@@ -1304,10 +1304,10 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
 
           <!-- Top Area: Three Escape Timelines -->
           <rect x="16" y="16" width="968" height="230" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
-          <text x="32" y="39" font-size="11.5" font-weight="700" fill="#142747">① 受击脱身三条独立窗口时序对照（时间轴从左到右）</text>
+          <text x="32" y="39" font-size="11.5" font-weight="700" fill="#142747">① 三种受击脱身机制的触发时机（时间轴从左到右）</text>
 
           <!-- Track A -->
-          <text x="32" y="74" font-size="10.4" font-weight="700" fill="#2049b8">窗口 A · 普通受击</text>
+          <text x="32" y="74" font-size="10.4" font-weight="700" fill="#2049b8">A · 普通受击闪避</text>
           <rect x="170" y="54" width="210" height="32" rx="5" fill="#e9eef6" stroke="#b9ccef"/>
           <text x="275" y="74" text-anchor="middle" font-size="9.8" fill="#142747">受击硬直锁定 (Hitreact.Active)</text>
           <rect x="380" y="54" width="260" height="32" rx="5" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.6"/>
@@ -1317,7 +1317,7 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
           <text x="821" y="74" text-anchor="middle" font-size="9.6" fill="#142747">按方向触发常规闪避 · 不消耗破防冷却</text>
 
           <!-- Track B -->
-          <text x="32" y="132" font-size="10.4" font-weight="700" fill="#056b5c">窗口 B · 击飞倒地</text>
+          <text x="32" y="132" font-size="10.4" font-weight="700" fill="#056b5c">B · 倒地或起身翻滚</text>
           <rect x="170" y="110" width="132" height="34" rx="5" fill="#e9eef6" stroke="#bcc9dc"/>
           <text x="236" y="131" text-anchor="middle" font-size="9.5" fill="#142747">LaunchingBack</text>
 
@@ -1326,20 +1326,20 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
           <text x="373" y="139" text-anchor="middle" font-size="8.6" fill="#8d490b">主角 0.5487s StartLie</text>
 
           <rect x="444" y="110" width="154" height="34" rx="5" fill="#fff2d9" stroke="#d8a34a" stroke-width="1.6"/>
-          <text x="521" y="125" text-anchor="middle" font-size="9.5" font-weight="700" fill="#8d490b">Lying（0s 立刻开窗）</text>
+          <text x="521" y="125" text-anchor="middle" font-size="9.5" font-weight="700" fill="#8d490b">Lying 倒地后立即可翻滚</text>
           <text x="521" y="139" text-anchor="middle" font-size="8.6" fill="#5e401c">+ 倒地无敌防压起身</text>
 
           <rect x="602" y="110" width="142" height="34" rx="5" fill="#edf8f5" stroke="#056b5c" stroke-width="1.6"/>
           <text x="673" y="125" text-anchor="middle" font-size="9.5" font-weight="700" fill="#056b5c">Getup 起身</text>
-          <text x="673" y="139" text-anchor="middle" font-size="8.6" fill="#056b5c">0.28s 开放受身窗</text>
+          <text x="673" y="139" text-anchor="middle" font-size="8.6" fill="#056b5c">起身 0.28 秒后可翻滚</text>
 
           <line x1="744" y1="127" x2="770" y2="127" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-esct)"/>
           <rect x="772" y="110" width="194" height="34" rx="5" fill="#fff" stroke="#056b5c"/>
-          <text x="869" y="125" text-anchor="middle" font-size="9.4" font-weight="700" fill="#056b5c">四向 Roll_{F,B,L,R}</text>
+          <text x="869" y="125" text-anchor="middle" font-size="9.4" font-weight="700" fill="#056b5c">四向翻滚 Roll_{F,B,L,R}</text>
           <text x="869" y="139" text-anchor="middle" font-size="8.7" fill="#4f607a">0.25s 无敌 · 无冷却</text>
 
           <!-- Track C -->
-          <text x="32" y="196" font-size="10.4" font-weight="700" fill="#b82925">窗口 C · 普通破防</text>
+          <text x="32" y="196" font-size="10.4" font-weight="700" fill="#b82925">C · 天赋破防后撤</text>
           <rect x="170" y="174" width="180" height="36" rx="5" fill="#fdf0ef" stroke="#b82925"/>
           <text x="260" y="190" text-anchor="middle" font-size="9.6" font-weight="700" fill="#b82925">进入 Stand.Break</text>
           <text x="260" y="204" text-anchor="middle" font-size="8.6" fill="#873030">需持 EnableDashEscape 天赋</text>
@@ -1387,7 +1387,7 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
 
     <div class="video-board" id="demo-break-escape">
       <div class="video-head">
-        <b>实机演示 02 · 紫衣枪兵破防 [E]、山贼击飞倒地、原动作四向受身与天赋破防后撤</b>
+        <b>实机演示 02 · 紫衣枪兵破防 [E]、刀贼被击飞、主角倒地翻滚与破防后撤</b>
         <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF</span>
       </div>
       <div class="video-stage">
@@ -1411,13 +1411,13 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
             <button type="button" data-sec="1.10" data-phase="1.10s · 主角唐刀斩破紫衣枪兵杀气（&lt;20% 血），胸口亮出 [E] 并打出 1.5× 破防易伤追击">1.1s 枪兵破防 [E]</button>
             <button type="button" data-sec="4.00" data-phase="4.00s · 训练用唐刀 Tang.AAAAA 的第二次横扫命中，刀贼腾空后退">4.0s 唐刀击飞</button>
             <button type="button" data-sec="5.50" data-phase="5.50s · 刀贼保持倒地姿势，随后从地面撑起身体，进入 Getup">5.5s 倒地与起身</button>
-            <button type="button" data-sec="11.00" data-phase="11.00s · 枪兵六连刺终结击飞主角，落地进 Lying 瞬间触发原动作受身翻滚 AM_Hun_Tang_Roll_B">11.0s 四向受身翻滚</button>
+            <button type="button" data-sec="11.00" data-phase="11.00s · 枪兵的最后一刺击飞主角，主角一倒地就向后翻滚（AM_Hun_Tang_Roll_B）">11.0s 倒地翻滚</button>
             <button type="button" data-sec="12.90" data-phase="12.90s · 枪兵突刺击破主角杀气，持有天赋下一帧自动触发 MoTian_Dodge_B_BanBen2 后撤并疾步反斩">12.9s 天赋破防后撤</button>
           </div>
         </div>
       </div>
       <div class="video-caption">
-        <strong>4.00s</strong> 的击飞使用 <code>Tang.AAAAA</code> 的训练副本。录制时只把第二次横扫的 <code>Normal.Heavy</code> 换成 <code>Launchback.Heavy</code>，原招式不变。从出招到倒地，刀贼沿攻击方向共后退 437 cm，包含第一击的位移。用 <strong>0.25×</strong> 看 <strong>5.50s</strong>，可以看到落地、倒地和起身连续衔接。<strong>11.00s</strong> 主角倒地后立即受身翻滚（<code>AM_Hun_Tang_Roll_B</code>，无冷却）。<strong>12.90s</strong> 枪兵突刺破防，主角凭天赋自动后撤（<code>MoTian_Dodge_B_BanBen2_Montage</code>，无敌 <code>0.6696 s</code>，冷却 <code>0.65 s</code>），随后疾步反斩。
+        <strong>4.00s</strong> 的击飞使用 <code>Tang.AAAAA</code> 的训练副本。录制时只把第二次横扫的 <code>Normal.Heavy</code> 换成 <code>Launchback.Heavy</code>，原招式不变。从出招到倒地，刀贼沿攻击方向共后退 437 cm，包含第一击的位移。用 <strong>0.25×</strong> 看 <strong>5.50s</strong>，可以看到落地、倒地和起身连续衔接。<strong>11.00s</strong> 主角一倒地就向后翻滚（<code>AM_Hun_Tang_Roll_B</code>，无冷却）。<strong>12.90s</strong> 枪兵突刺破防，主角凭天赋自动后撤（<code>MoTian_Dodge_B_BanBen2_Montage</code>，无敌 <code>0.6696 s</code>，冷却 <code>0.65 s</code>），随后疾步反斩。
       </div>
     </div>
 
@@ -1439,9 +1439,9 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
     <div class="ue-grid">
       <figure class="ue">
         <button type="button" class="photo">
-          <img src="media/shot_m4_dash_escape.png" alt="M4 实机主角倒地四向受身翻滚定格：主角播放 AM_Hun_Tang_Roll_B 向后翻滚脱离枪兵范围">
+          <img src="media/shot_m4_dash_escape.png" alt="主角一倒地就向后翻滚，避开枪兵的攻击（AM_Hun_Tang_Roll_B）">
         </button>
-        <figcaption><strong>实机定格 · 原动作四向受身（<code>AM_Hun_Tang_Roll_B</code>）：</strong>倒地 <code>0 s</code> 开窗后按方向触发真实受身翻滚（<code>0.25 s</code> 无敌、无冷却）。</figcaption>
+        <figcaption><strong>实机定格 · 倒地翻滚（<code>AM_Hun_Tang_Roll_B</code>）</strong>　主角一倒地就能按闪避键翻滚。用摇杆选择方向，松开摇杆则默认向后翻滚。翻滚有 <code>0.25 s</code> 无敌时间，无冷却。</figcaption>
       </figure>
       <figure class="ue">
         <button type="button" class="photo">
@@ -1456,7 +1456,7 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
         <button type="button" class="photo">
           <img src="media/ue_m4_escape_heroconfig.png" alt="UE 5.8 DataAsset 编辑器打开 DA_HeroConfig_Hun 并过滤 Escape，展示全部 9 个脱身蒙太奇">
         </button>
-        <figcaption><strong>UE 编辑器 · <code>DA_HeroConfig_Hun</code>（过滤 <code>Escape</code>）：</strong><code>EscapeMontages</code> 绑定全部 9 个脱身蒙太奇（武装 4 向 Roll + 空手 4 向 Roll + <code>MoTian_Dodge_B_BanBen2_Montage</code>）。</figcaption>
+        <figcaption><strong>UE 编辑器 · <code>DA_HeroConfig_Hun</code>（过滤 <code>Escape</code>）：</strong><code>EscapeMontages</code> 绑定全部 9 个脱身蒙太奇（持刀和空手各有四向翻滚，另有一个破防后撤动作 <code>MoTian_Dodge_B_BanBen2_Montage</code>）。</figcaption>
       </figure>
       <figure class="ue">
         <button type="button" class="photo">
@@ -1467,7 +1467,7 @@ void FAnimNode_PBZHitTremble::ComputePrimaryAndEffectorTrembleCS(
     </div>
 
     <details class="source" id="src-break-escape">
-      <summary>PBZExecutionHealth.cpp (L5–44) &amp; PBZHitReactComponent.cpp (L1066–1131) · 分难度处决血线与三窗口脱身门控</summary>
+      <summary>PBZExecutionHealth.cpp (L5–44) &amp; PBZHitReactComponent.cpp (L1066–1131) · 分难度处决血线与三种受击脱身机制的触发条件</summary>
       <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZExecutionHealth.cpp · L5–44 &amp; Combat/PBZHitReactComponent.cpp · L1066–1131</div>
       <pre><code class="language-cpp">// [PBZExecutionHealth.cpp] 分难度处决血线：严格小于 (&lt;)，Standard 未破防不给低血处决
 FPBZExecutionHealthThresholds FPBZExecutionHealthThresholds::ForDifficulty(EPBZExecutionDifficulty Difficulty)
@@ -1500,7 +1500,7 @@ FGameplayTag FPBZExecutionHealthThresholds::Resolve(
 	return {};
 }
 
-// [PBZHitReactComponent.cpp] 区分普通受击 Combo、倒地/起身 Roll 与天赋破防后撤三条窗口
+// [PBZHitReactComponent.cpp] 区分普通受击闪避、倒地或起身时的四向翻滚，以及天赋触发的破防后撤
 EPBZDodgeEscape UPBZHitReactComponent::GetDashEscapeMode() const
 {
 	const auto* OwnerChar = Cast&lt;APBZCharacterBase&gt;(GetOwner());
