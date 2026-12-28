@@ -535,6 +535,7 @@ pre code .tok-pre { color: #93c5fd; }
   background: var(--blue);
   border-color: #6b93ff;
 }
+.deck-mute { min-width: 6.2em; white-space: nowrap; }
 .deck-scrub { flex: 1; min-width: 140px; accent-color: #60a5fa; cursor: pointer; }
 .deck-time { font: 600 13px/1 var(--mono); color: #b7c9e6; white-space: nowrap; }
 .deck-phase { font-size: 13.5px; color: #ffd37a; font-weight: 600; }

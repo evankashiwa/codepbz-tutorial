@@ -111,10 +111,12 @@
   }
 
   // 2. Multi-Video Demo Deck (supports playback speed, scrubbing, and chapter/keyframe jumps)
+  let activeAudioClip = null;
   for (const board of document.querySelectorAll('.video-board')) {
     const clip = board.querySelector('video');
     const deck = board.querySelector('.video-deck');
     const playBtn = board.querySelector('.deck-play');
+    const muteBtn = board.querySelector('.deck-mute');
     const scrub = board.querySelector('.deck-scrub');
     const stamp = board.querySelector('.deck-stamp');
     const durEl = board.querySelector('.deck-dur');
@@ -183,6 +185,23 @@
 
     if (playBtn) playBtn.addEventListener('click', togglePlay);
     clip.addEventListener('click', togglePlay);
+
+    if (muteBtn) {
+      const syncMute = () => {
+        muteBtn.textContent = clip.muted ? '取消静音' : '静音';
+        muteBtn.setAttribute('aria-pressed', String(clip.muted));
+      };
+      muteBtn.addEventListener('click', () => { clip.muted = !clip.muted; });
+      clip.addEventListener('volumechange', syncMute);
+      syncMute();
+
+      // Handle both the play button and keyframe jumps, leaving silent decks independent.
+      clip.addEventListener('play', () => {
+        if (clip.paused) return;
+        if (activeAudioClip && activeAudioClip !== clip) activeAudioClip.pause();
+        activeAudioClip = clip;
+      });
+    }
 
     if (scrub) {
       scrub.addEventListener('input', () => {
