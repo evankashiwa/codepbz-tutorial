@@ -23,6 +23,7 @@
       <a href="m2/">M2 教程</a>
       <a href="m3/">M3 教程</a>
       <a href="m4/">M4 教程</a>
+      <a href="m5/">M5 教程</a>
     </nav>
     <div class="nav-tools">
       <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
@@ -42,9 +43,9 @@
         每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
       </p>
       <div class="hero-meta">
-        <span class="chip accent">M1 – M4 已发布 · 3C / 双武器连招 / 拼刀鬼步 / 受击霸体与斜坡处决</span>
-        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / Niagara / DeferredDecal</span>
-        <span class="chip teal">统一规格持续更新 M5</span>
+        <span class="chip accent">M1 – M5 全部已发布 · 3C / 连招 / 拼刀 / 处决 / 状态树 AI 与群战导演</span>
+        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / StateTree / CommonUI</span>
+        <span class="chip teal">全部 5 篇统一规格 · M4 与 M5 保留实机同步音效</span>
       </div>
       <div class="cfg-index">
         <b>快速入口：</b>
@@ -52,9 +53,9 @@
         <a href="m2/">M2 双武器战斗图解 →</a>
         <a href="m3/">M3 拼刀与鬼步图解 →</a>
         <a href="m4/">M4 受击霸体与斜坡处决图解 →</a>
-        <a href="m4/#demo-slomo-debug">顿帧与霸体 3D Debug</a>
-        <a href="m4/#m4-sim">霸体与处决策略模拟器</a>
-        <a href="m4/#demo-exec-debug">21° 斜坡探针与 EndShock</a>
+        <a href="m5/">M5 状态树 AI 与群战导演图解 →</a>
+        <a href="m5/#demo-director-debug">进攻令牌与外圈占位 3D Debug</a>
+        <a href="m5/#m5-sim">令牌、张力与围殴分类模拟器</a>
       </div>
     </div>
     <div>
@@ -121,14 +122,16 @@
         <a class="hub-cta" href="m4/">打开 M4 完整图解教程 →</a>
       </article>
 
-      <article class="hub-card planned">
+      <article class="hub-card active">
         <div class="hero-meta" style="margin-top:0;">
-          <span class="badge">M5 规划中</span>
+          <span class="badge teal">已发布 · 可在线阅读</span>
+          <span class="badge">M5</span>
         </div>
-        <h3 style="margin:4px 0;">M5：敌我共用基类的枪兵/群战战术 AI 与协同调度</h3>
+        <h3 style="margin:4px 0;">M5：状态树 AI、进攻令牌导演、六档心理张力与对群清场</h3>
         <p style="font-size:15px;color:#405572;">
-          覆盖 <code>GameplayStateTree</code> 战术决策、<code>SmartObjects</code> 占位交互以及动态进攻令牌协同调度。
+          完整拆解 UE 5.8 原生编译 <code>UStateTree</code>（<code>ST_PBZ_SpearMan_Combat</code>：1 评估器 + 3 条件 + 4 任务）、<code>UPBZAITacticPoolDataAsset</code> 按权重随机选招与连续受击防反曲线、<code>TwoWayBlend</code> 0.20s 平滑四向对峙步法与通用 4 向战术闪步、<code>UPBZCombatDirectorSubsystem</code> 唯一进攻令牌 <code>3:1</code> 竞标与破防当帧收权、<code>360–430 cm</code> 外圈分散站位、6 维度 20 项事件权重的 <code>TensionMeter</code> 六档心理张力、威胁优先（<code>Lock 4 | Threat 2 | Token 1</code>）群战弹簧构图相机、纯 C++ <code>UPBZCombatHUDWidget</code> CommonUI 战斗界面，以及主角 <code>SimpleExecution</code> 前后 <code>150 cm</code> 双球围殴分类与唐刀/双刀 9 套 360° 清场（含 5 段有声实机/3D Debug 视频、11 张 UE 5.8 编辑器实拍与双模式群战模拟器）。
         </p>
+        <a class="hub-cta" href="m5/">打开 M5 完整图解教程 →</a>
       </article>
     </div>
   </section>
@@ -168,6 +171,7 @@
     <a href="m2/">阅读 M2 教程 →</a>
     <a href="m3/">阅读 M3 教程 →</a>
     <a href="m4/">阅读 M4 教程 →</a>
+    <a href="m5/">阅读 M5 教程 →</a>
   </span>
 </footer>
 

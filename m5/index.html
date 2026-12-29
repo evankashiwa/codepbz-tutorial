@@ -1,0 +1,1759 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>M5 图解教程 · CodePBZ 状态树 AI、进攻令牌导演、心理张力与群战清场（UE 5.8）</title>
+<link rel="stylesheet" href="../shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../" title="返回系列总览">
+      <span class="brand-badge">M5</span>
+      CodePBZ 图解教程
+      <span class="sub">状态树与群战</span>
+    </a>
+    <nav class="top-nav" aria-label="章节导航">
+      <a href="#overview">导读</a>
+      <a href="#plugins">01 插件</a>
+      <a href="#statetree">02 状态树</a>
+      <a href="#director">03 令牌</a>
+      <a href="#tension">04 张力</a>
+      <a href="#camera-hud">05 相机</a>
+      <a href="#simple-exec">06 清场</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="catalogOpen">目录</button>
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ==================== 导读 ==================== -->
+  <div class="intro" id="overview">
+    <div>
+      <div class="eyebrow">MILESTONE 5 · UE 5.8 状态树 AI、进攻令牌调度与对群清场</div>
+      <h1>1v3 群战怎么打才不乱：<em>CodePBZ M5</em> 图解教程</h1>
+      <p class="lead">
+        前面四篇依次实现了武侠 <strong>3C</strong>（Character 角色、Control 操控、Camera 相机）、双武器连招、预判式拼刀鬼步与受击处决。到了 M5，重心转到多敌战斗：<strong>怎么让紫衣枪兵和关刀兵直接共用主角那套战斗组件自己攻防，同时在 1v3 围攻里既有压迫感，又不至于三个敌人一窝蜂乱砍？</strong>
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        这篇教程从六个部分拆开讲：先介绍 <strong>UE 5.8</strong>（Unreal Engine 5.8，虚幻引擎 5.8）内置的 <strong>StateTree</strong>（状态树）和 <strong>CommonUI</strong>（通用界面框架）怎么接进 C++ 工程；再看枪兵和关刀兵的状态树四态切换、按权重随机选招与四向对峙步法；接着拆解 <strong>MetaAI</strong>（群战导演）的 <code>3:1</code> 进攻令牌竞标、破防回收和外圈环绕站位；再看 <strong>TensionMeter</strong>（心理张力评估器）怎么根据玩家实时表现调节敌人进攻频率；然后讲群战构图相机与纯 C++ 写的 CommonUI 战斗界面；最后讲主角面对破防敌人按普攻触发的 <code>SimpleExecution</code>（破防追击与 360° 围殴反打）。
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        全文配有 <strong>11 张 UE 5.8 编辑器实拍</strong>、<strong>5 段带帧同步实机音效的 720p 演示与 3D Debug 录屏</strong>、<strong>6 幅离线 SVG 结构图</strong>、<strong>双模式交互模拟器</strong>和对应的 C++ 源码摘录。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">原生编译 UStateTree · 1v1 / 1v3 实战切换</span>
+        <span class="chip blue">241 项原生 GameplayTags（M5 +22）· 9 招 SimpleExecution</span>
+        <span class="chip teal">MaxAttackTokens = 1 · 6 档心理张力 · 纯 C++ CommonUI HUD</span>
+      </div>
+      <div class="cfg-index">
+        <b>直达重点：</b>
+        <a href="#demo-1v1-duel">1v1 状态树对决与防反</a>
+        <a href="#demo-director-debug">进攻令牌与外圈占位 3D Debug</a>
+        <a href="#m5-sim">令牌竞标 / 张力 / 围殴分类模拟器</a>
+        <a href="#demo-1v3-tension">1v3 张力波动与 CommonUI HUD</a>
+        <a href="#demo-groupcam-debug">群战构图权重与纵深拉距 Debug</a>
+        <a href="#demo-simpleexec-crowd">前后探测球与双武器 360° 清场</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_cover_1v3_squad.png" alt="CodePBZ M5 1v3 群战实战实机画面：主角持唐横刀面对两名紫衣枪兵与一名关刀兵，顶部 CommonUI 战况条显示群战、紫衣枪兵与均衡张力，主攻枪兵头顶亮起金色令牌菱形标，关闭调试面板">
+        </button>
+        <figcaption><code>/Game/Maps/CombatRoom</code> 1v3 实战群战视角（关闭左上角 <strong>Debug HUD</strong> 调试信息面板，保留 CommonUI 战斗界面、三敌头顶血条与主攻金色令牌菱形标）。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <details style="margin:18px 0 6px;">
+    <summary>常用缩写与术语速查（首次阅读可展开对照）</summary>
+    <div class="data-table" style="margin-top:12px;">
+      <table>
+        <thead><tr><th>缩写 / 术语</th><th>英文全称</th><th>中文含义与在本文中的角色</th></tr></thead>
+        <tbody>
+          <tr><td><strong>StateTree</strong></td><td>UE Gameplay StateTree</td><td>虚幻官方分层状态树插件，驱动枪兵与关刀兵在 <code>Defend / Attack / Circle / Reset</code> 四个战术状态间切换</td></tr>
+          <tr><td><strong>Evaluator / Condition / Task</strong></td><td>StateTree Node Roles</td><td>状态树三类核心节点：评估器（每帧刷新战况数据）、进入条件（控制状态准入）、任务（执行实际走位、出招或防守）</td></tr>
+          <tr><td><strong>MetaAI / Attack Token</strong></td><td>Combat Director &amp; Offensive Token</td><td>群战进攻导演子系统（<code>UPBZCombatDirectorSubsystem</code>），通过互斥令牌控制同一时刻最多只有 1 名敌人主动进场压迫</td></tr>
+          <tr><td><strong>TensionMeter</strong></td><td>Psychological Tension Evaluator</td><td>六档心理张力评估器，根据玩家精防、挨打、破防、血量与杀气实时算出 <code>0–100</code> 分并动态调整敌人进攻冷却与选招倾向</td></tr>
+          <tr><td><strong>MistakeCluster</strong></td><td>6s Consecutive Mistake Window</td><td>6 秒连续失误窗口：短时间内连吃挨打、破防或贪刀时，张力增幅按 <code>[1.0, 1.7, 2.3, 3.0]</code> 阶梯放大</td></tr>
+          <tr><td><strong>TacticPool</strong></td><td>UPBZAITacticPoolDataAsset</td><td>按角色配置的动作池数据资产，存放招式距离范围、冷却、基础权重、防重复系数与受击恢复防反曲线</td></tr>
+          <tr><td><strong>GroupCombat Camera</strong></td><td>DA_CameraMode_Group</td><td>多敌群战相机模式，优先把锁定目标、出招敌人和持令牌主攻手留在画面里，并按阵型纵深自动拉距和侧偏</td></tr>
+          <tr><td><strong>CommonUI / HUD</strong></td><td>CommonUI / Heads-Up Display</td><td>虚幻官方 UI 插件，本文用纯 C++ <code>UCommonActivatableWidget</code> 构建血条、杀气条、双武器菱形、张力条与头顶投影条</td></tr>
+          <tr><td><strong>SimpleExecution</strong></td><td>Break Follow-up &amp; Crowd Clear</td><td>对破防目标按普攻触发的快速追击与对群反打，用前后两个探测球区分 <code>Single / Multi / FrontBack / 360</code> 四种站位</td></tr>
+          <tr><td><strong>GAS / ASC / GameplayTag</strong></td><td>Gameplay Ability System</td><td>虚幻技能系统（GAS）、技能系统组件（ASC）与层级状态标签（GameplayTag），贯穿 AI 资格过滤、令牌同步与无敌控制</td></tr>
+          <tr><td><strong>CVar / PIE</strong></td><td>Console Variable / Play In Editor</td><td>控制台调试变量（如 <code>pbz.Encounter 1v3</code>、<code>pbz.DrawAIDirectorDebug 1</code>）与编辑器内运行模式（PIE）</td></tr>
+          <tr><td><strong>Montage / ANS</strong></td><td>AnimMontage / AnimNotifyState</td><td>动画蒙太奇（Montage）与时间轴上的区间状态通知（ANS），承载攻击判定、霸体、转向与刀光窗口</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- ==================== 总览流水线 ==================== -->
+  <section id="pipeline">
+    <div class="num"><span>OVERVIEW</span> 单帧群战调度流与 M5 模块资产规模</div>
+    <h2>从 1v1 拼刀到 1v3 群战：M5 几个子系统怎么配合</h2>
+    <p>
+      动作游戏做多敌战斗时，常见的问题是两头难顾：敌人各自打各自的，三个一起冲上来容易把玩家秒掉；把外围敌人写死成站桩等死，打起来又很假。CodePBZ M5 把群战拆成四块分工处理：
+    </p>
+    <ul>
+      <li><strong>全局调度（<code>UPBZCombatDirectorSubsystem</code>）</strong>：作为 <strong>WorldSubsystem</strong>（世界子系统）全场唯一运行，负责发进攻令牌（<code>MaxAttackTokens = 1</code>）、给外围敌人按角度分配错开的站位点，并持续计算六档心理张力。</li>
+      <li><strong>个体决策（<code>APBZAIController</code> + <code>UStateTreeAIComponent</code>）</strong>：每个敌兵跑同一份编译好的 <code>UStateTree</code>（<code>ST_PBZ_SpearMan_Combat</code>），每帧通过 <code>Evaluator</code> 读取导演给的令牌和站位点，再从各自的 <code>UPBZAITacticPoolDataAsset</code> 里按权重随机选招。</li>
+      <li><strong>共用战斗组件（<code>APBZCharacterBase</code>）</strong>：敌兵出招、招架、反击和受击破防都走主角同一套 <code>UPBZCombatComponent</code>、<code>UPBZDeflectComponent</code> 和 <code>UPBZHitReactComponent</code>，不用给怪物另写一套简化逻辑。</li>
+      <li><strong>镜头、界面与反打（群战相机 + CommonUI HUD + <code>SimpleExecution</code>）</strong>：群战相机按“锁定 &gt; 出招危招 &gt; 持令牌”优先把威胁敌人留在视野里并拉远距离；CommonUI 界面展示主攻提示与多敌血条；玩家打破任意近身敌人杀气后按普攻，就能直接出 360° 围殴反打。</li>
+    </ul>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 1 · CodePBZ M5 群战导演、状态树 AI、相机与对群清场协作总图</span>
+        <small>MetaAI 令牌与张力子系统 ↔ 状态树个体决策 ↔ 共用战斗执行层 ↔ 群战构图相机 / CommonUI HUD / SimpleExecution</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 340" role="img" aria-label="CodePBZ M5 群战导演、状态树 AI、相机与对群清场协作总图">
+          <defs>
+            <marker id="arr-m5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-m5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+            <marker id="arr-m5t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-m5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Col 1: Combat Director -->
+          <rect x="14" y="16" width="224" height="206" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+          <text x="126" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8d490b">① 群战导演与心理张力</text>
+          <rect x="26" y="50" width="200" height="74" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="126" y="70" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">UPBZCombatDirectorSubsystem</text>
+          <text x="126" y="88" text-anchor="middle" font-size="9.4" fill="#8d490b">MaxAttackTokens = 1 · 3:1 竞标</text>
+          <text x="126" y="104" text-anchor="middle" font-size="9.3" fill="#4f607a">外圈环绕站位 (360–430 cm)</text>
+          <text x="126" y="118" text-anchor="middle" font-size="9.2" fill="#b82925">监听破防/受击/死亡即时收权</text>
+
+          <rect x="26" y="134" width="200" height="76" rx="6" fill="#fff" stroke="#e4c995"/>
+          <text x="126" y="154" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747">TensionMeter 六档张力</text>
+          <text x="126" y="172" text-anchor="middle" font-size="9.3" fill="#4f607a">6 维度 + 20 项战斗事件权重</text>
+          <text x="126" y="188" text-anchor="middle" font-size="9.3" fill="#8d490b">6s 连续失误窗 [1.0..3.0]</text>
+          <text x="126" y="203" text-anchor="middle" font-size="9.2" fill="#056b5c">动态调节冷却 0.75×~1.45×</text>
+
+          <line x1="238" y1="88" x2="262" y2="88" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-m5g)"/>
+          <line x1="238" y1="168" x2="262" y2="168" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-m5b)"/>
+
+          <!-- Col 2: StateTree AI -->
+          <rect x="264" y="16" width="234" height="206" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="381" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">② 状态树 AI 与四向步法</text>
+          <rect x="276" y="50" width="210" height="78" rx="6" fill="#fff" stroke="#b9ccef"/>
+          <text x="381" y="70" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">ST_PBZ_SpearMan_Combat</text>
+          <text x="381" y="88" text-anchor="middle" font-size="9.4" fill="#2049b8">1 Evaluator · 3 Cond · 4 Task</text>
+          <text x="381" y="104" text-anchor="middle" font-size="9.3" fill="#4f607a">Defend → Attack → Circle → Reset</text>
+          <text x="381" y="119" text-anchor="middle" font-size="9.2" fill="#056b5c">启用时停掉旧巡逻组件</text>
+
+          <rect x="276" y="136" width="210" height="74" rx="6" fill="#fff" stroke="#b9ccef"/>
+          <text x="381" y="156" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">UPBZAITacticPoolDataAsset</text>
+          <text x="381" y="174" text-anchor="middle" font-size="9.3" fill="#4f607a">按权重随机选招 · 防重 0.25×</text>
+          <text x="381" y="190" text-anchor="middle" font-size="9.3" fill="#2049b8">四向横移 ±18° 迟滞 + 4 向闪步</text>
+          <text x="381" y="204" text-anchor="middle" font-size="9.1" fill="#4f607a">连续受击防反曲线 1击0 → 3击1</text>
+
+          <line x1="498" y1="118" x2="522" y2="118" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-m5t)"/>
+
+          <!-- Col 3: Camera + CommonUI HUD -->
+          <rect x="524" y="16" width="228" height="206" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="638" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#056b5c">③ 群战构图相机与 HUD</text>
+          <rect x="536" y="50" width="204" height="78" rx="6" fill="#fff" stroke="#9dd2c5"/>
+          <text x="638" y="70" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">FPBZGroupFramingSolver</text>
+          <text x="638" y="88" text-anchor="middle" font-size="9.3" fill="#056b5c">Lock(4) | Threat(2) | Token(1)</text>
+          <text x="638" y="104" text-anchor="middle" font-size="9.3" fill="#4f607a">MinFraming 500cm · Max 4 敌</text>
+          <text x="638" y="119" text-anchor="middle" font-size="9.2" fill="#8d490b">纵深平衡弹簧限幅 360°/s²</text>
+
+          <rect x="536" y="136" width="204" height="74" rx="6" fill="#fff" stroke="#9dd2c5"/>
+          <text x="638" y="156" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">UPBZCombatHUDWidget</text>
+          <text x="638" y="174" text-anchor="middle" font-size="9.3" fill="#4f607a">纯 C++ CommonActivatableWidget</text>
+          <text x="638" y="190" text-anchor="middle" font-size="9.3" fill="#056b5c">6 路独立拖尾头顶条 + 顶部张力</text>
+          <text x="638" y="204" text-anchor="middle" font-size="9.1" fill="#4f607a">pbz.CommonUIHUD 单一绘制权</text>
+
+          <line x1="752" y1="118" x2="776" y2="118" stroke="#b82925" stroke-width="2" marker-end="url(#arr-m5r)"/>
+
+          <!-- Col 4: SimpleExecution Crowd Clear -->
+          <rect x="778" y="16" width="208" height="206" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="882" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b82925">④ 主角对群清场追击</text>
+          <rect x="790" y="50" width="184" height="78" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="882" y="70" text-anchor="middle" font-size="10.4" font-weight="700" fill="#b82925">前后双探测球分类</text>
+          <text x="882" y="88" text-anchor="middle" font-size="9.3" fill="#4f607a">300cm 内存在 Stand.Break</text>
+          <text x="882" y="104" text-anchor="middle" font-size="9.3" fill="#2049b8">前 +120cm / 后 -150cm (R150)</text>
+          <text x="882" y="119" text-anchor="middle" font-size="9.2" fill="#142747">Single / Multi / FrontBack / 360</text>
+
+          <rect x="790" y="136" width="184" height="74" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="882" y="156" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747">9 套无敌连段清场</text>
+          <text x="882" y="174" text-anchor="middle" font-size="9.3" fill="#4f607a">唐刀 5 招 + 双刀 4 招</text>
+          <text x="882" y="190" text-anchor="middle" font-size="9.3" fill="#b82925">全程无敌 · 3 级霸体 · +30 杀气</text>
+          <text x="882" y="204" text-anchor="middle" font-size="9.1" fill="#056b5c">Combo 窗无缝接 Light.AA</text>
+
+          <!-- Bottom Shared Layer -->
+          <rect x="14" y="240" width="972" height="84" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+          <text x="500" y="262" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">敌我共用基础层（APBZCharacterBase）与离线构建器（PBZAIAssetBuilder）</text>
+
+          <rect x="30" y="274" width="222" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="141" y="292" text-anchor="middle" font-size="10" font-weight="700" fill="#142747" class="mono">UPBZCombatComponent</text>
+          <text x="141" y="306" text-anchor="middle" font-size="9" fill="#4f607a">出招执行 · SimpleExecution · 张力上报</text>
+
+          <rect x="268" y="274" width="224" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="380" y="292" text-anchor="middle" font-size="10" font-weight="700" fill="#142747" class="mono">UPBZDeflectComponent</text>
+          <text x="380" y="306" text-anchor="middle" font-size="9" fill="#4f607a">枪兵 Defence_A..D · 协同防反仲裁</text>
+
+          <rect x="508" y="274" width="224" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="620" y="292" text-anchor="middle" font-size="10" font-weight="700" fill="#142747" class="mono">UPBZNPCAnimInstance</text>
+          <text x="620" y="306" text-anchor="middle" font-size="9" fill="#4f607a">TwoWayBlend 平滑四向步法 + 红缨布料</text>
+
+          <rect x="748" y="274" width="222" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+          <text x="859" y="292" text-anchor="middle" font-size="10" font-weight="700" fill="#142747" class="mono">FPBZAIAssetBuilder</text>
+          <text x="859" y="306" text-anchor="middle" font-size="9" fill="#4f607a">编译 StateTree · 4 闪步 · 9 清场蒙太奇</text>
+        </svg>
+      </div>
+      <div class="figcap">
+        所有运行时代码位于 <code>CodePBZ/UnrealProject/Source/CodePBZ/</code>（<code>AI/</code>、<code>Camera/</code>、<code>UI/</code>、<code>Combat/</code>），离线构建器位于 <code>CodePBZEditor/Private/Builders/PBZAIAssetBuilder.cpp</code>。
+      </div>
+    </div>
+
+    <div class="data-table">
+      <table>
+        <caption>CodePBZ M5 模块与资产规模一览<span>数据来自 pbz_m5_asset_report.json 与实机七阶段验收记录</span></caption>
+        <thead>
+          <tr><th>模块</th><th>核心代码 / 资产路径</th><th>规模</th><th>主要职责</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>群战导演与张力</strong></td><td><code>AI/PBZCombatDirectorSubsystem.*</code> · <code>AI/PBZAITypes.h</code></td><td class="numcol">1 WorldSubsystem<br>20 项事件权重</td><td><code>MaxAttackTokens = 1</code> 3:1 竞标、外圈分散站位、防反协调、6 维度心理张力与 <code>1v1 / 1v3</code> 遭遇战切换</td></tr>
+          <tr><td><strong>状态树与战术池</strong></td><td><code>AI/PBZAIController.*</code> · <code>AI/StateTree/PBZStateTreeNodes.*</code> · <code>AI/PBZAITacticPoolDataAsset.*</code></td><td class="numcol">1 编译 StateTree<br>2 套战术池 · 4 闪步</td><td>1 Evaluator + 3 Condition + 4 Task 驱动四态切换；枪兵 7 攻 + 4 通用闪步、关刀兵 4 攻 + 4 通用闪步与受击恢复曲线</td></tr>
+          <tr><td><strong>四向步法与红缨</strong></td><td><code>Animation/PBZNPCAnimInstance.*</code> · <code>Character/PBZNPCCharacter.cpp</code></td><td class="numcol">14 条战斗步法序列<br>0.20s 平滑过渡</td><td><code>TwoWayBlend</code> 消除方向切换跳变，速度与 <code>±18°</code> 角度迟滞防抖，附加长枪红缨二阶阻尼弹簧材质驱动</td></tr>
+          <tr><td><strong>群战构图相机</strong></td><td><code>Camera/PBZCameraSolvers.*</code> · <code>Camera/PBZCameraComponent.cpp</code> · <code>DA_CameraMode_Group</code></td><td class="numcol">13 项群战参数<br>Top-4 威胁截断</td><td><code>Locked(4) | Threat(2) | Token(1)</code> 排序截断、非锁定态自动拉距（<code>MinFraming 500 cm</code>）与 <code>360°/s²</code> 限幅偏航弹簧</td></tr>
+          <tr><td><strong>CommonUI 战斗界面</strong></td><td><code>UI/PBZCombatHUDWidget.*</code> · <code>Core/PBZPlayerController.cpp</code></td><td class="numcol">纯 C++ Widget 树<br>6 路独立头顶条</td><td>左下斜切血条/杀气条与招架闪光、右下双武器/绝技四菱形、顶部中文张力条、按敌人对象各自记录拖尾的头顶条与处决 <code>E</code> 提示</td></tr>
+          <tr><td><strong>主角对群清场</strong></td><td><code>Combat/PBZCombatComponent.*</code> · <code>/Game/PBZ/Combat/Montages/*/SimpleExec/</code></td><td class="numcol">9 套清场蒙太奇<br>（唐刀 5 + 双刀 4）</td><td><code>300 cm</code> 破防检测 + 前/后 <code>150 cm</code> 双球围殴分类，全程无敌 + 3 级霸体 + <code>+30</code> 回气，<code>Combo</code> 窗无缝接 <code>Light.AA</code></td></tr>
+          <tr><td><strong>原生状态标签</strong></td><td><code>Core/PBZGameplayTags.cpp</code></td><td class="numcol">241 项（M5 +22）</td><td>新增 <code>AI.MetaAIType.CanNotBeLeader</code>、6 个 <code>AI.State.*</code>、4 个通用方向闪步标签及 11 个 <code>SimpleExecution</code> 标签</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 01 引擎插件与 22 项新增标签 ==================== -->
+  <section id="plugins">
+    <div class="num"><span>01</span> M5 启用的 UE 5.8 官方插件与 22 项新增状态标签</div>
+    <h2>把 StateTree、CommonUI 与 AIModule 真正接进 C++ 工程</h2>
+    <p>
+      从 M1 立项起，<code>CodePBZ.uproject</code> 就已预先启用了 <code>StateTree</code>、<code>GameplayStateTree</code>、<code>StateTreeToolset</code> 与 <code>CommonUI</code> 插件；到 M5 才正式把它们的运行时模块接入 <code>CodePBZ.Build.cs</code>（<code>AIModule</code>、<code>StateTreeModule</code>、<code>GameplayStateTreeModule</code>、<code>UMG</code>、<code>CommonUI</code>、<code>Slate</code>、<code>SlateCore</code>）与 <code>CodePBZEditor.Build.cs</code>（<code>StateTreeEditorModule</code>）。下面按系列统一标准，逐项拆解这几个核心插件在 UE 5.8 中的定位与落地方式。
+    </p>
+
+    <div class="card-grid cols-2">
+      <div class="card">
+        <small class="tag">PLUGIN 01 · STATETREE + GAMEPLAYSTATETREE</small>
+        <h4>状态树与 AI 状态树组件</h4>
+        <p><strong>干什么用：</strong>UE 5 官方新一代通用分层状态机（替代传统重型行为树 <strong>BehaviorTree</strong>），兼具状态机清晰的状态迁移与行为树条件选择能力。</p>
+        <p><strong>UE 通用怎么用：</strong>在编辑器新建 <code>UStateTree</code>，把 Schema 设为 <code>StateTreeAIComponentSchema</code>，拖拽状态节点、条件与任务并点击 <code>Compile</code>；在 <code>AAIController</code> 上挂载 <code>UStateTreeAIComponent</code> 即可运行。</p>
+        <p><strong>CodePBZ 怎么用：</strong>C++ 定义 <code>FPBZSTEval_CombatContext</code>、3 个条件和 4 个任务节点，在 <code>FPBZAIAssetBuilder</code> 中程序化组装并调用 <code>FStateTreeCompiler::Compile()</code> 生成 <code>ST_PBZ_SpearMan_Combat</code>。控制器默认关闭自动启动，只在 <code>SetTacticalAIEnabled(true)</code> 时运行，且保留原生 C++ 回退路径防止资产未构建时卡死。</p>
+      </div>
+      <div class="card teal">
+        <small class="tag">PLUGIN 02 · COMMONUI</small>
+        <h4>跨键鼠 / 手柄通用界面框架</h4>
+        <p><strong>干什么用：</strong>提供面向主机与 PC 动作游戏的界面生命周期管理（<code>UCommonActivatableWidget</code> 激活/反激活、输入焦点策略与不同分辨率下的布局缩放）。</p>
+        <p><strong>UE 通用怎么用：</strong>通常继承 <code>UCommonActivatableWidget</code> 制作蓝图页面，通过 <code>CommonActivatableWidgetStack</code> 推入视口并管理输入焦点。</p>
+        <p><strong>CodePBZ 怎么用：</strong>战斗 HUD 属于纯被动显示层，不能抢走玩家键鼠/手柄输入焦点。因此 <code>UPBZCombatHUDWidget</code> 直接在纯 C++ 的 <code>NativeOnInitialized()</code> 里用 <code>WidgetTree</code> 组装整棵 Slate/UMG 树，设 <code>bSupportsActivationFocus = false</code>，再由 <code>APBZPlayerController</code> 监听 <code>pbz.CommonUIHUD</code> 与 <code>pbz.CombatHUD</code> 实时切换显示，默认接管战斗界面绘制，避免和旧 <code>Canvas</code> HUD 画重。</p>
+      </div>
+      <div class="card gold">
+        <small class="tag">PLUGIN 03 · AIMODULE</small>
+        <h4>AI 控制器与 AI 逻辑组件基类</h4>
+        <p><strong>干什么用：</strong>提供 <code>AAIController</code>、<code>UBrainComponent</code>（状态树与行为树的共同基类）以及 Pawn 接管生命周期（<code>OnPossess / OnUnPossess</code>）。</p>
+        <p><strong>UE 通用怎么用：</strong>在角色上设置 <code>AIControllerClass</code>，并在控制器上挂载 <code>BrainComponent</code> 与导航移动组件。</p>
+        <p><strong>CodePBZ 怎么用：</strong><code>APBZAIController</code> 把 <code>bStartAILogicOnPossess</code> 设为 <code>false</code>，将 <code>BrainComponent</code> 指向 <code>StateTreeComponent</code>。走位不靠寻路黑盒，而是结合导演算好的外圈站位点，用 <code>AddMovementInput</code> 直接驱动主角同款 <code>UPBZCharacterMovementComponent</code>，这样敌兵也能直接复用转向修改器栈和平滑步幅匹配。</p>
+      </div>
+      <div class="card accent">
+        <small class="tag">PLUGIN 04 · GAMEPLAYTAGS + GAS</small>
+        <h4>用 22 项新增状态标签串联各子系统</h4>
+        <p><strong>干什么用：</strong>用层级标签替代硬编码布尔标志，让导演、状态树、相机、HUD 与战斗组件靠读写标签就能联动。</p>
+        <p><strong>UE 通用怎么用：</strong>在 C++ 中通过 <code>UE_DEFINE_GAMEPLAY_TAG_COMMENT</code> 注册原生标签，由 ASC 的 <code>RegisterGameplayTagEvent</code> 实时监听增减。</p>
+        <p><strong>CodePBZ 怎么用：</strong>M5 将原生标签从 219 项扩展至 <strong>241 项（新增 22 项）</strong>：导演监听 <code>Dead / Stand.Break / Hitreact.Active / Ability.Executed / CanNotBeLeader</code>，破防当帧就能收回令牌；发令牌时挂上 <code>AI.Token.Holder</code>，群战相机和 CommonUI 头顶条读取该标签就能提高构图权重、点亮金色令牌菱形，三个模块之间不需要互相直接引用。</p>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_content_ai_assets.png" alt="UE 5.8 Content Browser 展示 /Game/PBZ/AI 目录下的 M5 资产：ST_PBZ_SpearMan_Combat 状态树、两套战术池 DA 与 Montages 文件夹">
+        </button>
+        <figcaption><strong>UE 编辑器 · Content Browser（<code>/Game/PBZ/AI/</code>）：</strong>集中存放原生编译的 <code>ST_PBZ_SpearMan_Combat</code> 状态树、枪兵与关刀兵两套 <code>UPBZAITacticPoolDataAsset</code>，以及 <code>Montages/</code> 目录下的 4 向战术闪步蒙太奇。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_visuals_spearman_ai.png" alt="UE 5.8 DataAsset 编辑器打开 DA_SpearMan_Visuals 并过滤 PBZ|NPC|AI，展示 4 向 Tactical Dodge Montages、Default Tactic Pool 与 Default Combat State Tree">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_SpearMan_Visuals</code>（过滤 <code>PBZ|NPC|AI</code>）：</strong>统一绑定 4 向战术闪步映射表（<code>TacticalDodgeMontages</code>）、默认战术池（<code>DA_PBZ_AITacticPool_SpearMan</code>）与默认状态树（<code>ST_PBZ_SpearMan_Combat</code>）。</figcaption>
+      </figure>
+    </div>
+
+    <details style="margin:14px 0 0;">
+      <summary>展开查看 M5 新增的 22 项原生 GameplayTags（PBZGameplayTags.cpp，总计 241 项）</summary>
+      <div class="data-table" style="margin-top:12px;">
+        <table>
+          <thead><tr><th>分类</th><th>新增标签</th><th>数量</th><th>作用说明</th></tr></thead>
+          <tbody>
+            <tr><td><strong>导演资格过滤</strong></td><td><code>AI.MetaAIType.CanNotBeLeader</code></td><td class="numcol">1</td><td>标明该单位不可竞标主攻令牌，配合既有 <code>AI.Token.Holder</code> 与 <code>AI.Threat.*</code> 完成导演与相机解耦</td></tr>
+            <tr><td><strong>状态树运行态</strong></td><td><code>AI.State.Idle</code> / <code>Circle</code> / <code>Approach</code> / <code>Attack</code> / <code>Defend</code> / <code>Retreat</code></td><td class="numcol">6</td><td>由 <code>APBZAIController::SetActiveAIStateTag()</code> 实时同步到角色 ASC，便于调试与状态观测</td></tr>
+            <tr><td><strong>怪物无关闪步</strong></td><td><code>AI.TacticAction.MoveDirection.{F,B,L,R}</code></td><td class="numcol">4</td><td>抽象方向指令标签，不同怪物只需在各自的 <code>VisualsAsset</code> 绑定对应 4 向闪步蒙太奇即可复用同一套战术池逻辑</td></tr>
+            <tr><td><strong>对群清场状态与招式</strong></td><td><code>Ability.Action.Hun.SimpleExecution</code>、<code>CharacterState.Forbid.Ability.SimpleExecution</code>、<code>Combat.Move.Tang.SimpleExec.{Single,SingleLowHP,Multi,FrontBack,360}</code>、<code>Combat.Move.Double.SimpleExec.{Single,Multi,FrontBack,360}</code></td><td class="numcol">11</td><td>控制主角对群清场激活态、禁用门控，以及唐刀 5 招 / 双刀 4 招独立招式路由</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== 02 状态树 AI、战术池与四向对峙步法 ==================== -->
+  <section id="statetree">
+    <div class="num"><span>02</span> 枪兵 StateTree AI、加权随机选招与四向对峙步法</div>
+    <h2>用 1 个评估器、3 个条件和 4 个任务驱动完整攻防循环</h2>
+    <p>
+      进入 1v3 群战之前，单个敌兵先要在 1v1 里有正常的攻防节奏：距离远了会绕着走位找机会，拿到进攻权后主动压近，混着出普攻、重斩、连击、蓝眼和红眼招，打完一套会后撤拉距；玩家连续抢攻压制时，敌兵则及时举枪招架（复用 M3 的 <code>Defence_A..D</code>），挡满次数后打反击。
+    </p>
+    <p>
+      为了不破坏 M1–M4 默认靶场里单枪兵巡逻与脚本化对练的回归基线，<code>APBZAIController</code> 在构造函数里显式关闭自动启动（<code>bStartAILogicOnPossess = false</code>、<code>StateTreeComponent-&gt;SetStartLogicAutomatically(false)</code>），只有通过 <code>SetTacticalAIEnabled(true)</code> 或 <code>pbz.Encounter</code> 激活后才启动状态树，同时自动停止旧 <code>UPBZNPCPatrolComponent</code> 避免两套移动逻辑打架。
+    </p>
+
+    <h3>1. 状态树拓扑与优先级顺序（<code>ST_PBZ_SpearMan_Combat</code>）</h3>
+    <p>
+      根节点 <code>Root</code> 的选择策略设为 <code>TrySelectChildrenInOrder</code>（按子节点顺序依次尝试进入），并挂载全局评估器 <code>FPBZSTEval_CombatContext</code>，每帧调用 <code>APBZAIController::UpdateCombatContext()</code> 刷新目标距离、令牌持有状态、外圈槽位、张力等级与防御概率。四个子状态按从高到低的顺序排好：
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 2 · ST_PBZ_SpearMan_Combat 状态树拓扑与迁移关系</span>
+        <small>全局评估器每帧刷新上下文 · Root 按序判定 Defend → Attack → Circle · Attack 成功后显式进入 Reset 后撤</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 320" role="img" aria-label="ST_PBZ_SpearMan_Combat 状态树拓扑与迁移图">
+          <defs>
+            <marker id="arr-stb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-stg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+            <marker id="arr-stt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+            <marker id="arr-str" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Global Evaluator -->
+          <rect x="24" y="18" width="290" height="72" rx="8" fill="#fffaf0" stroke="#d8a34a" stroke-width="1.6"/>
+          <text x="169" y="40" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8d490b">Global Evaluator · FPBZSTEval_CombatContext</text>
+          <text x="169" y="59" text-anchor="middle" font-size="9.2" fill="#5e401c">每帧调用 UpdateCombatContext() 同步距离/令牌/槽位</text>
+          <text x="169" y="76" text-anchor="middle" font-size="9.1" fill="#5e401c">刷新 bShouldDefend · 驱动四向步法与朝向锁定</text>
+
+          <!-- Root -->
+          <rect x="380" y="22" width="240" height="64" rx="8" fill="#eaf1ff" stroke="#2049b8" stroke-width="1.8"/>
+          <text x="500" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2049b8">Root（TrySelectChildrenInOrder）</text>
+          <text x="500" y="66" text-anchor="middle" font-size="9.4" fill="#142747">按 ①→②→③ 顺序选择首个满足条件的子状态</text>
+
+          <line x1="314" y1="54" x2="378" y2="54" stroke="#8d490b" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arr-stg)"/>
+
+          <!-- Branch lines from Root -->
+          <line x1="500" y1="86" x2="500" y2="114" stroke="#2049b8" stroke-width="1.8"/>
+          <line x1="130" y1="114" x2="625" y2="114" stroke="#2049b8" stroke-width="1.8"/>
+          <line x1="130" y1="114" x2="130" y2="136" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-str)"/>
+          <line x1="380" y1="114" x2="380" y2="136" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-stg)"/>
+          <line x1="625" y1="114" x2="625" y2="136" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-stt)"/>
+
+          <!-- State 1: Defend -->
+          <rect x="20" y="138" width="220" height="120" rx="8" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+          <text x="130" y="159" text-anchor="middle" font-size="10.8" font-weight="700" fill="#b82925">① Defend（AI.State.Defend）</text>
+          <text x="130" y="177" text-anchor="middle" font-size="9.1" fill="#873030">条件：CanAct &amp;&amp; ShouldDefend</text>
+          <line x1="34" y1="186" x2="226" y2="186" stroke="#ecc5c3"/>
+          <text x="130" y="203" text-anchor="middle" font-size="9.2" fill="#142747">释放令牌 · 开启自动招架</text>
+          <text x="130" y="220" text-anchor="middle" font-size="9.2" fill="#142747">复用 M3 Defence_A..D 格挡</text>
+          <text x="130" y="237" text-anchor="middle" font-size="9.1" fill="#b82925">触发满次反击或压迫解除后</text>
+          <text x="130" y="251" text-anchor="middle" font-size="9.1" fill="#2049b8">OnStateCompleted → Root</text>
+
+          <!-- State 2: Attack -->
+          <rect x="266" y="138" width="228" height="120" rx="8" fill="#fffaf0" stroke="#d8a34a" stroke-width="1.6"/>
+          <text x="380" y="159" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8d490b">② Attack（AI.State.Attack）</text>
+          <text x="380" y="177" text-anchor="middle" font-size="9.1" fill="#5e401c">条件：CanAct &amp;&amp; HasAttackToken</text>
+          <line x1="280" y1="186" x2="480" y2="186" stroke="#ebd7b0"/>
+          <text x="380" y="203" text-anchor="middle" font-size="9.2" fill="#142747">距离 &gt;200cm：疾跑/前闪逼近</text>
+          <text x="380" y="220" text-anchor="middle" font-size="9.2" fill="#142747">按权重随机选招 · TriggerAttackMove</text>
+          <text x="380" y="237" text-anchor="middle" font-size="9.1" fill="#056b5c">收招释权 → OnStateSucceeded</text>
+          <text x="380" y="251" text-anchor="middle" font-size="9.1" fill="#b82925">失权/受压 → OnStateFailed → Root</text>
+
+          <!-- State 3: Circle -->
+          <rect x="520" y="138" width="210" height="120" rx="8" fill="#edf8f5" stroke="#056b5c" stroke-width="1.6"/>
+          <text x="625" y="159" text-anchor="middle" font-size="10.8" font-weight="700" fill="#056b5c">③ Circle（AI.State.Circle）</text>
+          <text x="625" y="177" text-anchor="middle" font-size="9.1" fill="#056b5c">默认兜底态（无进入条件）</text>
+          <line x1="534" y1="186" x2="716" y2="186" stroke="#b7dcd3"/>
+          <text x="625" y="203" text-anchor="middle" font-size="9.2" fill="#142747">每 0.25s 向导演申请令牌</text>
+          <text x="625" y="220" text-anchor="middle" font-size="9.2" fill="#142747">沿短弧游走至外圈站位点</text>
+          <text x="625" y="237" text-anchor="middle" font-size="9.1" fill="#8d490b">距主角 &lt;165cm 触发战术闪避</text>
+          <text x="625" y="251" text-anchor="middle" font-size="9.1" fill="#2049b8">获令牌或受压 → Succeeded → Root</text>
+
+          <!-- State 4: Reset -->
+          <rect x="762" y="138" width="218" height="120" rx="8" fill="#f4f7fb" stroke="#6f8fb9" stroke-width="1.6"/>
+          <text x="871" y="159" text-anchor="middle" font-size="10.8" font-weight="700" fill="#142747">④ Reset（AI.State.Retreat）</text>
+          <text x="871" y="177" text-anchor="middle" font-size="9.1" fill="#4f607a">仅由 Attack 成功后显式跳转</text>
+          <line x1="776" y1="186" x2="966" y2="186" stroke="#d1dceb"/>
+          <text x="871" y="203" text-anchor="middle" font-size="9.2" fill="#142747">随机持续 0.55–0.90 s</text>
+          <text x="871" y="220" text-anchor="middle" font-size="9.2" fill="#142747">距主角 &lt;185cm 优先播 Dodge_B</text>
+          <text x="871" y="237" text-anchor="middle" font-size="9.1" fill="#4f607a">距主角 &lt;360cm 后退回到外圈槽</text>
+          <text x="871" y="251" text-anchor="middle" font-size="9.1" fill="#2049b8">计时结束 → OnStateCompleted → Root</text>
+
+          <!-- Attack -> Reset explicit arrow -->
+          <path d="M 380 258 L 380 294 L 871 294 L 871 260" fill="none" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-stg)"/>
+          <text x="625" y="288" text-anchor="middle" font-size="9.4" font-weight="700" fill="#8d490b">Attack OnStateSucceeded → GotoState(Reset)（打完一套立刻后撤，避免原地贴脸木桩）</text>
+        </svg>
+      </div>
+    </div>
+
+    <h3>2. 按权重随机选招与连续受击防反曲线</h3>
+    <p>
+      敌兵逼近到 <code>AcceptanceRadiusCm = 200 cm</code> 以内后，<code>UPBZAITacticPoolDataAsset::SelectWeightedAction()</code> 遍历一遍动作列表，边累加总权重边按当前招式的权重占比决定是否替换已选结果，不用额外开临时数组就能完成加权随机：
+    </p>
+    <ul>
+      <li><strong>四项过滤</strong>：需要令牌但没拿到令牌的招跳过；已经拿到令牌时跳过纯位移闪步；当前距离不在 <code>[MinRangeCm, MaxRangeCm]</code> 内、或还在独立冷却里（<code>ActionCooldownReadyTimes</code>）的招也跳过。</li>
+      <li><strong>防重复与张力调节</strong>：如果候选招式跟上一招 <code>LastMoveTag</code> 相同，基础权重先乘 <strong><code>0.25×</code></strong> 防止一直复读同一招；蓝眼、红眼和连段（<code>Combo</code>）类高压招式的权重会再乘以当前张力档位的 <code>AggressionScale</code>（冷静时 <code>1.25×</code>，绝境时降到 <code>0.75×</code>）。</li>
+      <li><strong>和帧率无关的连续受击防反</strong>：敌兵每挨一刀，<code>NotifyCombatHit()</code> 在 2.0 秒内累加 <code>ContinuousHitCount</code>，并且<strong>只掷一次随机数</strong>存进 <code>DefenseRoll</code>（如果每帧重掷，高帧率下几乎必然进格挡）。随后用 <code>DefenseRecoveryCurve</code>（1 击 <code>0.0</code> → 3 击 <code>1.0</code>）查出防御权重，只要 <code>DefenseRoll &lt; DefenseWeight</code> 或主角正在近身出招（<code>&lt; 290 cm</code>），就会切入 <code>Defend</code> 状态举枪招架。</li>
+    </ul>
+
+    <h3>3. 平滑的四向对峙步法与通用四向闪步</h3>
+    <p>
+      敌兵绕圈移动如果只靠单个 <code>SequencePlayer</code> 硬切动画，每次从前进切到左侧步或待机都会出现生硬的瞬跳；在 45° 对角线附近移动时还容易来回抖动。<code>UPBZNPCAnimInstance</code> 用三个措施把它做顺：
+    </p>
+    <ul>
+      <li><strong><code>TwoWayBlend</code> 0.20s 平滑过渡</strong>：动画图改成 <code>TwoWayBlend(Previous, Primary) → DefaultSlot → LocalToComp → HitTremble → CompToLocal</code>，切换动画时把旧序列和当前播放进度移到 <code>Previous</code> 通道，经过 <code>0.20 s</code> 的平滑曲线淡入新序列。</li>
+      <li><strong>速度与角度迟滞防抖</strong>：从待机切到移动要求 <code>RawSpeed ≥ 24</code> 且 <code>Speed ≥ 20 cm/s</code>，而移动退回待机要降到 <code>RawSpeed &lt; 10</code> 且 <code>Speed &lt; 14 cm/s</code>；四向象限在 <code>±45° / ±135°</code> 边界两侧各留 <strong><code>±18°</code> 缓冲带</strong>，且至少间隔 <code>0.18 s</code> 才允许再次换向，避免步法在边界来回抽动。</li>
+      <li><strong>步幅速率匹配与红缨布料</strong>：播放速率按 <code>Speed / Stride</code> 限制在 <code>[0.65, 1.45]</code> 减少滑步；同时 <code>NativeUpdateAnimation()</code> 用二阶阻尼弹簧（<code>Stiffness = 85, Damping = 9.5</code>）算枪兵长枪红缨的滞后偏移，写进动态材质参数 <code>TasselLagWorld</code>，跑动和横移时枪缨会自然甩动。</li>
+    </ul>
+
+    <div class="video-board" id="demo-1v1-duel">
+      <div class="video-head">
+        <b>实机演示 01 · 1v1 紫衣枪兵 StateTree 自主对决、四向步法与主动招架反击</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m5_1v1_statetree_duel.png">
+          <source src="media/m5_demo_1v1_statetree_duel.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="12.17" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">12.17s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.80s · 紫衣枪兵 StateTree 自主申请令牌，逼近至 200 cm 内后出招</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.80" data-phase="0.80s · 紫衣枪兵从 Circle 拿到令牌切入 Attack，主动逼近并挥枪进攻">0.8s 自主逼近出招</button>
+            <button type="button" data-sec="3.20" data-phase="3.20s · 攻击完成后进入 Reset 后撤与四向横移步法，等待下一轮令牌冷却">3.2s 收招 Reset 与步法</button>
+            <button type="button" data-sec="6.80" data-phase="6.80s · 主角唐刀连续压制触发枪兵 Defend 状态，举枪复用 Defence_A..D 招架">6.8s 枪兵主动招架</button>
+            <button type="button" data-sec="8.60" data-phase="8.60s · 招架次数满额后枪兵衔接反击，主角架刀挡下反打">8.6s 满次反击拼刀</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        全程开启原生编译状态树 <code>ST_PBZ_SpearMan_Combat</code> 且关闭调试面板，保留实机同步音效。前半段展示枪兵自主从 <code>Circle → Attack → Reset</code> 完整攻防循环与四向步法平滑过渡；后半段展示主角唐刀抢攻触发 <code>DefendAndCounter</code> 招架火星与反击拼刀。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_1v1_statetree_duel.png" alt="M5 1v1 紫衣枪兵状态树自主对决实机定格：主角横刀戒备，枪兵头顶亮起金色令牌菱形标并进入进攻态">
+        </button>
+        <figcaption><strong>实机定格 · 1v1 状态树对峙：</strong>顶部战况条显示 <code>对决 · 紫衣枪兵 · 均衡</code>，枪兵头顶金色令牌菱形亮起，进入自主进攻态。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_1v1_guard_counter.png" alt="M5 1v1 紫衣枪兵主动招架并反击实机定格：主角唐刀劈向枪兵触发格挡火星，红缨长枪随即反刺">
+        </button>
+        <figcaption><strong>实机定格 · 共用防御组件招架与反击：</strong>主角连斩逼出 <code>Defend</code> 状态，枪兵复用 <code>UPBZDeflectComponent</code> 格挡迸发火星并触发反击。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_statetree_spearman.png" alt="UE 5.8 StateTree 编辑器打开 ST_PBZ_SpearMan_Combat，选中 Attack 状态并在右侧 Details 显示 Enter Conditions、PBZ Approach And Attack 任务与 Reset 迁移">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>ST_PBZ_SpearMan_Combat</code>：</strong>左侧挂接 <code>StateTree AI Component</code> 架构与 <code>PBZ Combat Context</code> 评估器；中间展示四态树结构；右侧选中 <code>Attack</code> 展开双进入条件与成功后跳转 <code>Reset</code> 的迁移。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_montage_dodge_b.png" alt="UE 5.8 Montage 编辑器打开 AM_SpearMan_Dodge_B，展示 SpearMan_Dodge_B 根运动片段与 DefaultSlot 配置">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_SpearMan_Dodge_B</code>：</strong>四向通用战术闪步之一，挂载在 <code>DefaultSlot</code> 上并开启 <code>AutoBlendOut</code>，由 <code>AI.TacticAction.MoveDirection.B</code> 统一调度。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_tacticpool_spearman.png" alt="UE 5.8 DataAsset 编辑器打开 DA_PBZ_AITacticPool_SpearMan，展示 11 项战术动作、200cm 接战半径、320-460cm 外圈半径与 0.75 反击惩罚概率">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_PBZ_AITacticPool_SpearMan</code>：</strong>配置 11 项战术动作（7 招长枪攻势 + 4 向闪步）、<code>AcceptanceRadiusCm = 200</code>、外圈 <code>320–460 cm</code> 及两组 3 关键帧恢复曲线。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_tacticpool_guandao.png" alt="UE 5.8 DataAsset 编辑器打开 DA_PBZ_AITacticPool_GuanDaoMan，展示 8 项战术动作（4 攻 + 4 向闪步）与共享距离参数">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_PBZ_AITacticPool_GuanDaoMan</code>：</strong>关刀兵独立配置 8 项动作（4 招重型劈斩含红眼技 + 4 向通用闪步），与枪兵共用同一份编译态状态树。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-statetree-pool">
+      <summary>PBZAITacticPoolDataAsset.cpp (L66–111) &amp; PBZAIController.cpp (L190–214) · 单遍加权随机选招与帧率无关防御判定</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AI/PBZAITacticPoolDataAsset.cpp · L66–111 &amp; AI/PBZAIController.cpp · L190–214</div>
+      <pre><code class="language-cpp">// [PBZAITacticPoolDataAsset.cpp] 单遍遍历加权随机选招：不开临时数组，防重复 0.25x，受张力 AggressionScale 调节
+const FPBZAITacticActionEntry* UPBZAITacticPoolDataAsset::SelectWeightedAction(float DistanceCm, bool bHasAttackToken,
+	EPBZTensionTier TensionTier, FGameplayTag LastMoveTag, const TMap&lt;FName, double&gt;&amp; CooldownReadyTimes,
+	double WorldTime, FRandomStream&amp; Rng) const
+{
+	const FPBZAITacticActionEntry* Selected = nullptr;
+	float Total = 0;
+	for (const auto&amp; Entry : TacticActions)
+	{
+		if ((Entry.bRequiresAttackToken &amp;&amp; !bHasAttackToken)
+			|| (bHasAttackToken &amp;&amp; Entry.Category == EPBZAITacticCategory::Movement)
+			|| !Entry.MoveTag.IsValid() || Entry.BaseWeight &lt;= 0
+			|| DistanceCm &lt; Entry.MinRangeCm || DistanceCm &gt; Entry.MaxRangeCm
+			|| CooldownReadyTimes.FindRef(Entry.ActionId) &gt; WorldTime)
+		{
+			continue;
+		}
+		float Weight = Entry.BaseWeight * (Entry.MoveTag == LastMoveTag ? 0.25f : 1.f);
+		if (Entry.bIsBlueEye || Entry.bIsRedEye || Entry.PrimaryFunction == EFunction::Combo)
+		{
+			Weight *= PBZAITypeUtils::AggressionScale(TensionTier);
+		}
+		Total += Weight;
+		if (Rng.FRand() * Total &lt; Weight) Selected = &amp;Entry;
+	}
+	return Selected;
+}
+
+// [PBZAIController.cpp] 每帧由 Evaluator 刷新上下文，用“受击时只掷一次的 DefenseRoll”比较恢复曲线权重
+Combat.DistanceToTargetCm = Target ? NPC-&gt;GetHorizontalDistanceTo(Target) : FLT_MAX;
+Combat.bHasAttackToken = Director-&gt;HasAttackToken(NPC);
+Combat.bCanAct = Target &amp;&amp; Director-&gt;IsEligibleForToken(NPC);
+Combat.TensionTier = Director-&gt;GetTensionSnapshot().Tier;
+const auto* Pool = NPC-&gt;GetTacticPool();
+Combat.AssignedSlotLocation = Director-&gt;GetAssignedSurroundLocation(NPC, Target,
+	(Pool-&gt;OuterCircleMinRadiusCm + Pool-&gt;OuterCircleMaxRadiusCm) * 0.5f);
+if (GetWorld()-&gt;GetTimeSeconds() - LastHitTime &gt; 2.0) Combat.ContinuousHitCount = 0;
+Combat.DefenseWeight = Pool-&gt;EvaluateDefenseWeight(Combat.ContinuousHitCount);
+Combat.bShouldDefend = Combat.bCanAct &amp;&amp; Combat.DistanceToTargetCm &lt; Pool-&gt;PreferredMaxCombatDistCm + 50.f
+	&amp;&amp; (Target-&gt;HasStateTag(PBZGameplayTags::CharacterState_Combat_Attacking) || DefenseRoll &lt; Combat.DefenseWeight);</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 03 MetaAI 进攻令牌导演与外圈环绕站位 ==================== -->
+  <section id="director">
+    <div class="num"><span>03</span> MetaAI 群战进攻令牌、外圈环绕站位与防反协调</div>
+    <h2>同一时刻只放 1 名主攻手进场，其余敌兵沿外圈分散包围</h2>
+    <p>
+      1v3 遭遇战由全局世界子系统 <code>UPBZCombatDirectorSubsystem</code> 统一调度。它维护一张活跃敌兵表 <code>Combatants</code>，主要解决三件事：<strong>谁拿进攻权、主攻破防后怎么交接、没拿令牌的敌兵站哪儿</strong>。
+    </p>
+
+    <h3>1. 批量汇总申请、3:1 评分与当帧收权</h3>
+    <p>
+      如果敌兵一调 <code>RequestAttackToken()</code> 就立刻把令牌发出去，那么在 Tick 顺序里排第一的 <code>AIController</code> 永远最先抢到，身后的敌兵反而可能比眼前敌兵更早进场。所以 <code>RequestAttackToken()</code> 只先记下 <code>Entry-&gt;bRequested = true</code>，等到本帧导演 <code>UpdateTokens()</code> 再把所有合格申请者放到一起，按距离和镜头前向 <strong><code>3:1</code></strong> 评分，把令牌发给分数最高的那一个：
+    </p>
+    <div class="callout blue">
+      <b>MetaAI 主攻竞标评分公式（<code>PBZCombatDirectorSubsystem::ComputeTokenBidScore</code>）：</b><br>
+      <code>Score = 3.0 × (1 − Clamp(Dist2D / 1200, 0, 1)) + 1.0 × Clamp((Dot(CamFwd2D, DirToEnemy2D) + 1) × 0.5, 0, 1)</code><br>
+      距离越近（上限 <code>1200 cm</code>）、越靠近玩家相机正前方（点积映射到 <code>[0, 1]</code>），得分越高（最高 <code>4.0</code>）。
+    </div>
+    <ul>
+      <li><strong>全局互斥与双重冷却</strong>：<code>MaxAttackTokens = 1</code> 保证场上同时最多只有 1 名主攻手；发完令牌后有 <code>SelectLeaderCooldownSec = 1.5 s</code> 全局间隔，避免上一秒刚收权、下一帧另一个人立马砍上来；主攻手打完交还令牌后进入 <code>EffectiveRequestCooldownSec</code>（基础 <code>3.0 s</code> × 张力倍率）个人冷却，自然形成轮换；如果卡住一直没出招，超过 <code>TokenMaxHoldSec = 6.5 s</code> 也会强制收回。</li>
+      <li><strong>监听 GAS 标签即时收权</strong>：敌兵注册进导演时，会给 5 个状态标签（<code>Dead</code>、<code>Stand.Break</code>、<code>Ability.Executed</code>、<code>Hitreact.Active</code>、<code>AI.MetaAIType.CanNotBeLeader</code>）挂上 <code>RegisterGameplayTagEvent</code>。只要主攻手被打进破防或受击硬直，回调 <code>OnEligibilityChanged()</code> 当帧就把令牌收回并摘掉 <code>AI.Token.Holder</code>，不会出现“人已经倒地还占着令牌，全队在旁边干等”的情况。</li>
+      <li><strong>防反和主攻令牌互不撞车</strong>：未持令牌的枪兵被主角抢攻逼出被动反击时，<code>UPBZDeflectComponent</code> 先问导演 <code>CanExecuteReactiveCounter()</code>（只要场上已有其他敌兵正在挥刀就拒绝）；反击获准后马上调 <code>NotifyReactiveCounterExecuted()</code>，把正在靠近但还没挥刀的主攻手令牌先撤回来，避免两个敌人同时劈向主角。</li>
+    </ul>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 3 · MetaAI 进攻令牌流转、外圈环绕站位与短弧绕行几何</span>
+        <small>批量申请 → 3:1 评分发权 → GAS 标签即时收权 → 360–430 cm 外圈站位与 24° 间隔</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 340" role="img" aria-label="MetaAI 进攻令牌流转与外圈环绕站位几何图">
+          <defs>
+            <marker id="arr-dirb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-dirg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+            <marker id="arr-dirr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+            <marker id="arr-dirt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+
+          <!-- Left Half: Surround Orbit Geometry -->
+          <rect x="14" y="14" width="466" height="312" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
+          <text x="247" y="38" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">① 固定世界朝向的外圈环绕站位（360–430 cm）</text>
+
+          <!-- Concentric circles -->
+          <circle cx="247" cy="186" r="118" fill="none" stroke="#9dd2c5" stroke-width="1.6" stroke-dasharray="6,4"/>
+          <circle cx="247" cy="186" r="92" fill="#f3f9f7" fill-opacity="0.65" stroke="#056b5c" stroke-width="1.8"/>
+          <text x="372" y="106" font-size="8.8" fill="#056b5c" font-weight="700">外圈 430cm</text>
+          <text x="342" y="148" font-size="8.8" fill="#056b5c">内圈 360cm</text>
+
+          <!-- Camera forward cone -->
+          <path d="M 247 186 L 195 72 L 299 72 Z" fill="#2049b8" fill-opacity="0.07"/>
+          <line x1="247" y1="186" x2="247" y2="66" stroke="#2049b8" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arr-dirb)"/>
+          <text x="247" y="60" text-anchor="middle" font-size="8.8" font-weight="700" fill="#2049b8">相机前向（方向权重 1.0）</text>
+
+          <!-- Player at center -->
+          <circle cx="247" cy="186" r="14" fill="#142747"/>
+          <text x="247" y="190" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">主角</text>
+
+          <!-- Leader with Gold Token -->
+          <circle cx="247" cy="126" r="17" fill="#fff2d9" stroke="#d99a26" stroke-width="2.6"/>
+          <text x="247" y="130" text-anchor="middle" font-size="8.8" font-weight="700" fill="#8d490b">主攻</text>
+          <line x1="247" y1="143" x2="247" y2="169" stroke="#d99a26" stroke-width="2.4" marker-end="url(#arr-dirg)"/>
+          <text x="268" y="114" font-size="8.6" font-weight="700" fill="#8d490b">AI.Token.Holder</text>
+
+          <!-- Non-leader 1 (Left-front slot) -->
+          <circle cx="156" cy="158" r="14" fill="#eaf1ff" stroke="#2049b8" stroke-width="2"/>
+          <text x="156" y="162" text-anchor="middle" font-size="8.6" font-weight="700" fill="#2049b8">敌 B</text>
+          <text x="108" y="146" text-anchor="middle" font-size="8.4" fill="#2049b8">外圈站位</text>
+          <text x="108" y="159" text-anchor="middle" font-size="8.2" fill="#4f607a">每 3° 找空位</text>
+
+          <!-- Non-leader 2 (Right-back slot + arc) -->
+          <circle cx="330" cy="232" r="14" fill="#eaf1ff" stroke="#2049b8" stroke-width="2"/>
+          <text x="330" y="236" text-anchor="middle" font-size="8.6" font-weight="700" fill="#2049b8">敌 C</text>
+          <path d="M 339 216 A 98 98 0 0 0 342 172" fill="none" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-dirt)"/>
+          <text x="394" y="196" text-anchor="middle" font-size="8.4" font-weight="700" fill="#056b5c">≤26° 短弧绕行</text>
+          <text x="394" y="209" text-anchor="middle" font-size="8.1" fill="#4f607a">不斜穿主角</text>
+
+          <!-- Bottom notes on left -->
+          <text x="247" y="315" text-anchor="middle" font-size="8.9" fill="#4f607a">相邻敌兵至少隔 24° · 到达死区 72cm 启步 / 28cm 停稳 · 胶囊检测避开高台与柱子</text>
+
+          <!-- Right Half: Token Arbitration & Revocation -->
+          <rect x="498" y="14" width="488" height="312" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+          <text x="742" y="38" text-anchor="middle" font-size="11.2" font-weight="700" fill="#8d490b">② 令牌发放、即时收回与轮换流程</text>
+
+          <rect x="520" y="54" width="444" height="48" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="742" y="74" text-anchor="middle" font-size="10.2" font-weight="700" fill="#2049b8">Step 1 · 先汇总申请（RequestAttackToken）</text>
+          <text x="742" y="92" text-anchor="middle" font-size="9" fill="#4f607a">各 AI 每 0.25s 置 bRequested = true · 导演 Tick 统一打分，不按 Tick 顺序抢权</text>
+
+          <line x1="742" y1="102" x2="742" y2="122" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-dirg)"/>
+
+          <rect x="520" y="124" width="444" height="58" rx="7" fill="#fff2d9" stroke="#d99a26" stroke-width="1.6"/>
+          <text x="742" y="145" text-anchor="middle" font-size="10.2" font-weight="700" fill="#8d490b">Step 2 · 3:1 评分发唯一令牌（ActiveTokenHolderCount &lt; 1）</text>
+          <text x="742" y="162" text-anchor="middle" font-size="9" fill="#5e401c">确认无人正在反击 &amp;&amp; 过了 1.5s 全局间隔 &amp;&amp; 个人冷却结束</text>
+          <text x="742" y="176" text-anchor="middle" font-size="8.9" fill="#8d490b">给最高分敌兵挂 AI.Token.Holder · 记录 GrantedAt（超时 6.5s 强收）</text>
+
+          <line x1="636" y1="182" x2="636" y2="206" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-dirt)"/>
+          <line x1="848" y1="182" x2="848" y2="206" stroke="#b82925" stroke-width="1.8" marker-end="url(#arr-dirr)"/>
+
+          <rect x="520" y="208" width="212" height="62" rx="7" fill="#edf8f5" stroke="#056b5c"/>
+          <text x="626" y="229" text-anchor="middle" font-size="9.8" font-weight="700" fill="#056b5c">正常收招归还</text>
+          <text x="626" y="246" text-anchor="middle" font-size="8.8" fill="#142747">Attack 完毕调用 Release</text>
+          <text x="626" y="261" text-anchor="middle" font-size="8.7" fill="#4f607a">进 3.0s × 张力冷却并转 Reset</text>
+
+          <rect x="752" y="208" width="212" height="62" rx="7" fill="#fdf0ef" stroke="#b82925"/>
+          <text x="858" y="229" text-anchor="middle" font-size="9.8" font-weight="700" fill="#b82925">受击/破防当帧强收</text>
+          <text x="858" y="246" text-anchor="middle" font-size="8.8" fill="#142747">破防 / 受击 / 被处决 / 死亡</text>
+          <text x="858" y="261" text-anchor="middle" font-size="8.7" fill="#b82925">或队友反击时先撤回待进场令牌</text>
+
+          <rect x="520" y="282" width="444" height="32" rx="6" fill="#fff" stroke="#d1dceb"/>
+          <text x="742" y="302" text-anchor="middle" font-size="9.2" font-weight="700" fill="#142747">收权后等 1.5s 全局间隔 → 轮到下一名最高分合格敌兵接手</text>
+        </svg>
+      </div>
+    </div>
+
+    <h3>2. 外圈分散站位与防斜穿短弧绕行</h3>
+    <p>
+      没拿到令牌的敌人如果只是“走到离玩家 400 cm 停下”，三个人很快会挤到同一侧；如果直接按玩家当前朝向分配左右站位，玩家一回头，<code>±180°</code> 处又会导致全队站位瞬间对调。<code>GetAssignedSurroundLocation()</code> 和 <code>MoveTowardSlot()</code> 靠三处细节把外圈走位稳住：
+    </p>
+    <ul>
+      <li><strong>以开战朝向为基准，避免转身翻面</strong>：开战时记录世界方向 <code>EncounterForward</code>，之后玩家就算原地转满一圈，也只通过叉积给外圈基准角叠加上限 <code>±12°</code> 的慢速偏转 <code>HeadingBias</code>（速度 <code>6°/s</code>），不会出现跨过 <code>±180°</code> 瞬间换边。</li>
+      <li><strong>按 <code>3°</code> 双向找空位，相邻至少隔 <code>24°</code></strong>：站在外圈 <code>360–430 cm</code> 环带上，从原方向每 <code>3°</code> 向左右轮流找可站立的空位（<code>IsClearEncounterPoint()</code> 同步做胶囊扫掠避开墙和中央高台），并要求跟其他活着的队友至少错开 <code>24°</code>；被墙挤到时允许把旁边的队友轻轻挤开 <code>3°</code>，让对方下一帧顺势让位，省得一个敌人绕大半圈乱跑。</li>
+      <li><strong>到达死区与短弧绕行</strong>：在目标点 <code>72 cm</code> 内站稳不动，超过 <code>72 cm</code> 才迈步，走到 <code>28 cm</code> 内停下，避免敌人用很小的摇杆量碎步挪动；目标点角度差超过 <code>26°</code> 时不走直线抄近路（会直接撞穿主角），而是按 <code>{26°, 13°, 6°, -13°, -26°}</code> 依次找圆弧路点绕过去。</li>
+    </ul>
+
+    <div class="video-board" id="demo-director-debug">
+      <div class="video-head">
+        <b>3D Debug 演示 02 · MetaAI 进攻令牌竞标、外圈分散站位与破防交接</b>
+        <span class="badge-debug">3D DEBUG · pbz.DrawAIDirectorDebug 1 · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m5_debug_director_orbit.png">
+          <source src="media/m5_debug_director_tokens_orbit.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="11.77" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">11.77s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">2.80s · 关刀兵以 3.74 分获金色双环令牌进场，其余两名枪兵沿 360–430 cm 蓝圈外围占位</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.20" data-phase="1.20s · 1v3 开战，三名敌兵自动分散到外圈站位并每 0.25s 申请令牌">1.2s 展开外圈站位</button>
+            <button type="button" data-sec="2.80" data-phase="2.80s · 最高分敌兵点亮金色双环与箭头（TOKEN HOLDER），外圈双兵保持青色站位连线">2.8s 令牌互斥进场</button>
+            <button type="button" data-sec="4.90" data-phase="4.90s · 主攻手破防瞬间闪出红色收权球（STAND.BREAK | TOKEN REVOKED）">4.9s 破防当帧收权</button>
+            <button type="button" data-sec="6.60" data-phase="6.60s · 冷却结束后轮到下一名高分紫衣枪兵接手令牌，顶部 HUD 同步换人">6.6s 下一名敌兵接手</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        开启 <code>pbz.DrawAIDirectorDebug 1</code> 录制：青/蓝双同心圆标出 <code>360–430 cm</code> 外圈围攻范围，青色小圆与连线表示外圈敌兵当前分到的站位点，金色双环与箭头标明唯一 <code>TOKEN HOLDER</code> 和 <code>3:1</code> 实时分数；<strong>4.90s</strong> 处建议切 <strong>0.25×</strong> 看破防红球与令牌交接。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_debug_director_orbit.png" alt="3D Debug 定格：开启 pbz.DrawAIDirectorDebug 1 后清晰展示 360/430cm 外圈双环、关刀兵金色 TOKEN HOLDER 双环与 3.74 竞标分、枪兵青色外圈站位与 2.85 竞标分">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 令牌互斥与外圈站位：</strong>关刀兵以 <code>Score 3.74</code> 持有唯一金色令牌环进场压迫，后方紫衣枪兵（<code>Score 2.85</code>）沿青色目标点在外圈游走。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_debug_token_handoff.png" alt="3D Debug 定格：关刀兵破防瞬间触发红色脉冲球并标注 STAND.BREAK | TOKEN REVOKED，后方紫衣枪兵已接手金色 TOKEN HOLDER 双环与 2.80 竞标分">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 破防收权与令牌交接：</strong>关刀兵破防触发 <code>STAND.BREAK | TOKEN REVOKED</code> 红色回收脉冲，后方紫衣枪兵随即以 <code>Score 2.80</code> 接手金色令牌并推进。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-director-tokens">
+      <summary>PBZCombatDirectorSubsystem.cpp (L69–196 &amp; L253–296) · 3:1 竞标评分、GAS 即时收权与外圈站位分配</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AI/PBZCombatDirectorSubsystem.cpp · L69–196 &amp; L253–296</div>
+      <pre><code class="language-cpp">// 3:1 距离与相机前向竞标评分
+float UPBZCombatDirectorSubsystem::ComputeTokenBidScore(float DistanceCm, float MaxScoreDistCm, float CameraForwardDot,
+	float DistWeight, float DirWeight)
+{
+	const float Distance = 1.f - FMath::Clamp(DistanceCm / FMath::Max(MaxScoreDistCm, SMALL_NUMBER), 0.f, 1.f);
+	const float Direction = FMath::Clamp((CameraForwardDot + 1.f) * 0.5f, 0.f, 1.f);
+	return DistWeight * Distance + DirWeight * Direction;
+}
+
+// 注册参战敌兵时监听 5 个阻塞标签（死亡 / 破防 / 被处决 / 受击 / CanNotBeLeader），触发即刻收权
+void UPBZCombatDirectorSubsystem::RegisterCombatant(APBZNPCCharacter* NPC)
+{
+	if (!IsValid(NPC) || FindCombatant(NPC)) return;
+	FCombatant&amp; Entry = Combatants.AddDefaulted_GetRef();
+	Entry.NPC = NPC;
+	Telemetry.RegisteredEnemyCount = Combatants.Num();
+	if (auto* ASC = NPC-&gt;GetAbilitySystemComponent())
+	{
+		for (FGameplayTag Tag : BlockingTags())
+		{
+			ASC-&gt;RegisterGameplayTagEvent(Tag).AddUObject(this, &amp;ThisClass::OnEligibilityChanged, Entry.NPC);
+		}
+	}
+}
+
+void UPBZCombatDirectorSubsystem::OnEligibilityChanged(FGameplayTag Tag, int32 Count, TWeakObjectPtr&lt;APBZNPCCharacter&gt; NPC)
+{
+	if (Count &gt; 0 &amp;&amp; NPC.IsValid()) ReleaseAttackToken(NPC.Get());
+}
+
+// 外圈站位：相邻至少隔 24° + 被墙逼近时允许向邻居轻推 3° + 胶囊通路校验
+auto TrySlot = [&amp;](float Yaw, float Distance, bool bAvoiding = false)
+{
+	Yaw = FRotator::NormalizeAxis(Yaw);
+	for (const auto&amp; Other : Combatants)
+	{
+		if (&amp;Other == Entry || Other.LastSlotUpdate &lt; 0.0 || !Other.NPC.IsValid() || Other.NPC-&gt;IsHidden()
+			|| Other.NPC-&gt;HasStateTag(PBZGameplayTags::CharacterState_Dead)) continue;
+		constexpr float Separation = 24.f;
+		const float Gap = FMath::Abs(FMath::FindDeltaAngleDegrees(PreviousYaw, Other.SlotYaw));
+		const bool bCanNudge = bAssigned &amp;&amp; bAvoiding &amp;&amp; Gap &gt;= Separation;
+		const float MinGap = bCanNudge ? Separation - SlotStepDeg : Separation;
+		if (FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, Other.SlotYaw)) &lt; MinGap) return false;
+	}
+	const FVector Point = Center + FRotator(0, Yaw, 0).Vector() * Distance;
+	if (!IsClearEncounterPoint(Center, Point)) return false;
+	if (Entry)
+	{
+		if (!bAssigned) Entry-&gt;HomeYaw = Yaw - HeadingBias;
+		Entry-&gt;SlotYaw = Yaw;
+		Entry-&gt;LastSlotUpdate = Now;
+	}
+	Result = Point;
+	return true;
+};</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 04 六档心理张力系统与双模式交互模拟器 ==================== -->
+  <section id="tension">
+    <div class="num"><span>04</span> 六档心理张力评估器（TensionMeter）与双模式交互模拟器</div>
+    <h2>按玩家实时状态调快慢：打得顺就加快压迫，连吃失误就留喘息窗</h2>
+    <p>
+      AI 进攻冷却如果写死一个常数，很容易两头不讨好：熟练玩家连弹三刀还游刃有余，会觉得敌人太慢；玩家刚被破防残血、旁边还有两个敌人围着，如果还按满频率猛冲，又根本没空间调整。M5 在 <code>UPBZCombatDirectorSubsystem</code> 里加了 <strong>TensionMeter</strong>（心理张力评估器），把攻防结果折算成 <code>0–100</code> 的张力分，反过来调节导演的冷却时间和敌兵出危招的概率。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 4 · TensionMeter 六维度积分、6s 失误放大与六档攻防节奏调节模型</span>
+        <small>基础分 40.0 + 4 个指数衰减事件维 + 血量/杀气 2 个状态维 → [0..100] 映射 6 档 → 调节冷却与危招权重</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="TensionMeter 六维度积分与六档攻防节奏调节图">
+          <defs>
+            <marker id="arr-tenb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-teng" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+            </marker>
+            <marker id="arr-tenr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Left: 6 Dimensions -->
+          <rect x="14" y="14" width="326" height="296" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="177" y="38" text-anchor="middle" font-size="11.2" font-weight="700" fill="#2049b8">① 六大张力维度（初始基准 40.0）</text>
+
+          <rect x="28" y="50" width="298" height="148" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="177" y="69" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">4 个战斗事件维（每帧按 exp(-0.12·Δt) 衰减）</text>
+          <text x="40" y="90" font-size="9.2" fill="#b82925">• DefenseDim [-60, +60]：精防 -12 / 破防 +40×S / 挨打 +30×S</text>
+          <text x="40" y="110" font-size="9.2" fill="#056b5c">• DodgeDim [-60, +60]：鬼步 -8 / 闪避成功 -5 / 擦身 +5</text>
+          <text x="40" y="130" font-size="9.2" fill="#2049b8">• OffenseDim [-60, 0]：轻击 -1 / 重击或易武 -15 / 破敌 -10</text>
+          <text x="40" y="150" font-size="9.2" fill="#8d490b">• RhythmDim [-60, +60]：击杀敌兵 -30 / 玩家阵亡 +50</text>
+          <text x="177" y="176" text-anchor="middle" font-size="8.8" font-weight="700" fill="#b82925">S = 6 秒连续失误窗倍率 [1.0, 1.7, 2.3, 3.0]</text>
+          <text x="177" y="191" text-anchor="middle" font-size="8.4" fill="#4f607a">仅失误事件（破防/无响应挨打/格挡受创/被抓/贪刀）累加窗内计数</text>
+
+          <rect x="28" y="210" width="298" height="86" rx="7" fill="#fffaf0" stroke="#e4c995"/>
+          <text x="177" y="230" text-anchor="middle" font-size="10" font-weight="700" fill="#8d490b">2 个实时状态维（不随时间衰减）</text>
+          <text x="40" y="252" font-size="9.3" fill="#142747">• HealthDim [0, +25] = 25 × (1 − HP / HPMax)</text>
+          <text x="40" y="274" font-size="9.3" fill="#142747">• PostureDim [0, +15] = 15 × (1 − Shachi / ShachiMax)</text>
+
+          <line x1="340" y1="162" x2="366" y2="162" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-teng)"/>
+
+          <!-- Middle/Right: 6 Tiers -->
+          <rect x="368" y="14" width="618" height="296" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
+          <text x="677" y="38" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">② [0..100] 张力分 → 六档状态与攻防节奏反馈表</text>
+
+          <!-- Tier bars -->
+          <rect x="386" y="54" width="90" height="106" rx="7" fill="#e6f5ef" stroke="#056b5c"/>
+          <text x="431" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="#056b5c">Calm 从容</text>
+          <text x="431" y="93" text-anchor="middle" font-size="9" fill="#142747">&lt; 15 分</text>
+          <text x="431" y="114" text-anchor="middle" font-size="8.7" fill="#056b5c">冷却 0.75×</text>
+          <text x="431" y="130" text-anchor="middle" font-size="8.7" fill="#056b5c">2.25 s</text>
+          <text x="431" y="148" text-anchor="middle" font-size="8.7" font-weight="700" fill="#2049b8">进攻 1.25×</text>
+
+          <rect x="484" y="54" width="90" height="106" rx="7" fill="#edf7f3" stroke="#5aa594"/>
+          <text x="529" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="#056b5c">Steady 稳健</text>
+          <text x="529" y="93" text-anchor="middle" font-size="9" fill="#142747">15 – 32</text>
+          <text x="529" y="114" text-anchor="middle" font-size="8.7" fill="#056b5c">冷却 0.88×</text>
+          <text x="529" y="130" text-anchor="middle" font-size="8.7" fill="#056b5c">2.64 s</text>
+          <text x="529" y="148" text-anchor="middle" font-size="8.7" font-weight="700" fill="#2049b8">进攻 1.12×</text>
+
+          <rect x="582" y="54" width="90" height="106" rx="7" fill="#f4f7fb" stroke="#8ea3be"/>
+          <text x="627" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">Neutral 均衡</text>
+          <text x="627" y="93" text-anchor="middle" font-size="9" fill="#142747">32 – 52</text>
+          <text x="627" y="114" text-anchor="middle" font-size="8.7" fill="#4f607a">冷却 1.00×</text>
+          <text x="627" y="130" text-anchor="middle" font-size="8.7" fill="#4f607a">3.00 s</text>
+          <text x="627" y="148" text-anchor="middle" font-size="8.7" font-weight="700" fill="#142747">进攻 1.00×</text>
+
+          <rect x="680" y="54" width="92" height="106" rx="7" fill="#fffaf0" stroke="#d99a26"/>
+          <text x="726" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="#8d490b">Pressured 承压</text>
+          <text x="726" y="93" text-anchor="middle" font-size="9" fill="#142747">52 – 70</text>
+          <text x="726" y="114" text-anchor="middle" font-size="8.7" fill="#8d490b">冷却 1.15×</text>
+          <text x="726" y="130" text-anchor="middle" font-size="8.7" fill="#8d490b">3.45 s</text>
+          <text x="726" y="148" text-anchor="middle" font-size="8.7" font-weight="700" fill="#8d490b">进攻 0.90×</text>
+
+          <rect x="780" y="54" width="92" height="106" rx="7" fill="#fff1ea" stroke="#d96526"/>
+          <text x="826" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="#c04714">Panic 紧迫</text>
+          <text x="826" y="93" text-anchor="middle" font-size="9" fill="#142747">70 – 86</text>
+          <text x="826" y="114" text-anchor="middle" font-size="8.7" fill="#c04714">冷却 1.30×</text>
+          <text x="826" y="130" text-anchor="middle" font-size="8.7" fill="#c04714">3.90 s</text>
+          <text x="826" y="148" text-anchor="middle" font-size="8.7" font-weight="700" fill="#c04714">进攻 0.82×</text>
+
+          <rect x="880" y="54" width="92" height="106" rx="7" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+          <text x="926" y="75" text-anchor="middle" font-size="9.6" font-weight="700" fill="#b82925">Overwhelmed</text>
+          <text x="926" y="93" text-anchor="middle" font-size="9" fill="#b82925">绝境 ≥ 86</text>
+          <text x="926" y="114" text-anchor="middle" font-size="8.7" fill="#b82925">冷却 1.45×</text>
+          <text x="926" y="130" text-anchor="middle" font-size="8.7" fill="#b82925">4.35 s</text>
+          <text x="926" y="148" text-anchor="middle" font-size="8.7" font-weight="700" fill="#b82925">进攻 0.75×</text>
+
+          <!-- Feedback explanation boxes -->
+          <rect x="386" y="178" width="286" height="114" rx="8" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="529" y="200" text-anchor="middle" font-size="10.2" font-weight="700" fill="#056b5c">低压加速（玩家占据主动）</text>
+          <text x="400" y="222" font-size="9.1" fill="#142747">• 连续精防/鬼步/易武重击把张力压到 Calm</text>
+          <text x="400" y="242" font-size="9.1" fill="#142747">• 令牌个人冷却从 3.00s 缩至 2.25s（0.75×）</text>
+          <text x="400" y="262" font-size="9.1" fill="#142747">• 战术池蓝眼/红眼/连击权重抬升至 1.25×</text>
+          <text x="400" y="281" font-size="8.9" fill="#056b5c">效果：给熟练玩家更紧凑的拼刀与鬼步节奏</text>
+
+          <rect x="686" y="178" width="286" height="114" rx="8" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="829" y="200" text-anchor="middle" font-size="10.2" font-weight="700" fill="#b82925">高压喘息（玩家濒危受挫）</text>
+          <text x="700" y="222" font-size="9.1" fill="#142747">• 6s 内连吃挨打与破防，1.7×~3.0× 迅速冲顶</text>
+          <text x="700" y="242" font-size="9.1" fill="#142747">• 令牌个人冷却从 3.00s 拉长至 4.35s（1.45×）</text>
+          <text x="700" y="262" font-size="9.1" fill="#142747">• 危招与连击选招权重压低至 0.75×</text>
+          <text x="700" y="281" font-size="8.9" fill="#b82925">效果：留出喝血、拉距或重新找节奏的窗口</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="callout gold">
+      <b>工程防重复计分细节（<code>PBZCombatComponent.cpp</code>）：</b>当敌人一记重斩同时打空主角杀气触发破防时，<code>PBZHitReactComponent</code> 已经上报了 <code>GuardBreak (+40×S)</code>，因此 <code>PBZCombatComponent</code> 在判定玩家挨打时特意加了 <code>if (!bCausedShachiBreak)</code> 门控，避免同一次受击重复叠加 <code>NoResponseHit (+30×S)</code> 导致失误窗瞬间连涨两次。
+    </div>
+
+    <!-- ==================== 交互模拟器 ==================== -->
+    <div class="board" id="m5-sim">
+      <div class="figurehead">
+        <span>交互模拟器 · M5 群战导演、心理张力与对群清场演算器</span>
+        <small>按 C++ 源码公式实时计算：切换模式体验 MetaAI 令牌/张力调节，或验证 SimpleExecution 围殴分类与群战相机排序</small>
+      </div>
+      <div class="sim-box">
+        <div class="sim-controls">
+          <strong style="font-size:14px;color:var(--ink-2);">模拟模式：</strong>
+          <div class="sim-group" role="group" aria-label="选择模拟模式">
+            <button type="button" class="m5sim-mode" data-mode="director" aria-pressed="true">① MetaAI 3:1 令牌竞标 + 六档心理张力</button>
+            <button type="button" class="m5sim-mode" data-mode="crowd" aria-pressed="false">② SimpleExecution 围殴分类 + 群战相机排序</button>
+          </div>
+        </div>
+
+        <!-- Mode 1: Director + Tension -->
+        <div id="m5simDirectorControls" style="display:grid;gap:12px;">
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">玩家战况事件：</strong>
+            <div class="sim-group" role="group" aria-label="触发战斗结果事件">
+              <button type="button" class="m5sim-ev" data-ev="PerfectDeflect">精防 (-12)</button>
+              <button type="button" class="m5sim-ev" data-ev="PerfectDodge">鬼步 (-8)</button>
+              <button type="button" class="m5sim-ev" data-ev="HeavyHit">重击 / 易武 (-15)</button>
+              <button type="button" class="m5sim-ev" data-ev="BreakCaused">破敌 (-10)</button>
+              <button type="button" class="m5sim-ev" data-ev="NoResponseHit">无响应挨打 (+30×S)</button>
+              <button type="button" class="m5sim-ev" data-ev="GuardBreak">主角破防 (+40×S)</button>
+              <button type="button" class="m5sim-ev" data-ev="Reset">重置张力</button>
+            </div>
+          </div>
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">主角血量 / 杀气：</strong>
+            <div class="sim-group" role="group" aria-label="设置主角血量与杀气状态">
+              <button type="button" class="m5sim-vital" data-v="full" aria-pressed="true">满血满气 (+0)</button>
+              <button type="button" class="m5sim-vital" data-v="half" aria-pressed="false">半血半气 (+20)</button>
+              <button type="button" class="m5sim-vital" data-v="low" aria-pressed="false">残血空槽 (+36)</button>
+            </div>
+            <strong style="font-size:14px;color:var(--ink-2);">3 名敌兵站位：</strong>
+            <div class="sim-group" role="group" aria-label="切换敌兵距相机站位预设">
+              <button type="button" class="m5sim-pos" data-p="front" aria-pressed="true">枪兵A 眼前220cm · 关刀B 侧翼380cm · 枪兵C 背后340cm</button>
+              <button type="button" class="m5sim-pos" data-p="breakA" aria-pressed="false">枪兵A 已破防（收权）· 关刀B 380cm · 枪兵C 340cm</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode 2: SimpleExecution + Group Camera -->
+        <div id="m5simCrowdControls" style="display:none;gap:12px;">
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">主角武器：</strong>
+            <div class="sim-group" role="group" aria-label="选择武器">
+              <button type="button" class="m5sim-wpn" data-w="Tang" aria-pressed="true">唐横刀（含 SingleLowHP）</button>
+              <button type="button" class="m5sim-wpn" data-w="Double" aria-pressed="false">双刀（4 套清场）</button>
+            </div>
+            <strong style="font-size:14px;color:var(--ink-2);">主破防目标血量：</strong>
+            <div class="sim-group" role="group" aria-label="选择破防目标血量">
+              <button type="button" class="m5sim-bhp" data-hp="high" aria-pressed="true">&gt; 35% 血</button>
+              <button type="button" class="m5sim-bhp" data-hp="low" aria-pressed="false">≤ 35% 残血</button>
+            </div>
+          </div>
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">前方 150cm 球内敌数：</strong>
+            <div class="sim-group" role="group" aria-label="选择前方探测球敌人数">
+              <button type="button" class="m5sim-front" data-f="1" aria-pressed="false">1 敌（仅主目标）</button>
+              <button type="button" class="m5sim-front" data-f="2" aria-pressed="true">2 敌（前方多人）</button>
+              <button type="button" class="m5sim-front" data-f="3" aria-pressed="false">3 敌（前方密集）</button>
+            </div>
+            <strong style="font-size:14px;color:var(--ink-2);">背后 150cm 球内敌数：</strong>
+            <div class="sim-group" role="group" aria-label="选择背后探测球敌人数">
+              <button type="button" class="m5sim-back" data-b="0" aria-pressed="false">0 敌</button>
+              <button type="button" class="m5sim-back" data-b="1" aria-pressed="true">1 敌（背后包夹）</button>
+              <button type="button" class="m5sim-back" data-b="2" aria-pressed="false">2 敌（背后多人）</button>
+            </div>
+          </div>
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">群战相机标签状态：</strong>
+            <button type="button" class="sim-toggle" id="m5simLock" aria-pressed="true">硬锁定枪兵A (2.2×)</button>
+            <button type="button" class="sim-toggle" id="m5simThreat" aria-pressed="true">关刀B 亮红眼 (1.85×)</button>
+            <button type="button" class="sim-toggle" id="m5simToken" aria-pressed="true">枪兵C 持令牌 (1.65×)</button>
+          </div>
+        </div>
+
+        <div class="sim-output">
+          <div>
+            <b class="db" id="m5simOutcome">Neutral 均衡 (40.0 分) · 枪兵 A 以 3.45 分获主攻令牌</b>
+            <div class="meta" id="m5simExplain"></div>
+            <div class="meta" id="m5simDetail" style="margin-top:6px;font-family:var(--mono);color:var(--blue);"></div>
+          </div>
+          <div class="sim-pills" id="m5simPills"></div>
+        </div>
+      </div>
+    </div>
+
+    <details class="source" id="src-tension-eval">
+      <summary>PBZCombatDirectorSubsystem.cpp (L320–399) · 6 秒失误窗、20 项张力权重与攻防倍率刷新</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AI/PBZCombatDirectorSubsystem.cpp · L320–399</div>
+      <pre><code class="language-cpp">void UPBZCombatDirectorSubsystem::UpdateMistakeWindow(double Now)
+{
+	Mistakes.RemoveAll([Now](double Time) { return Time &gt; Now || Time &lt; Now - 6.0; });
+	constexpr float Steps[] = {1.f, 1.7f, 2.3f, 3.f};
+	Telemetry.Tension.MistakeClusterCount = Mistakes.Num();
+	Telemetry.Tension.MistakeClusterMultiplier = Steps[FMath::Clamp(Mistakes.Num() - 1, 0, 3)];
+}
+
+void UPBZCombatDirectorSubsystem::ReportTensionOutcome(EPBZTensionOutcome Outcome, double WorldTimeOverride)
+{
+	using E = EPBZTensionOutcome;
+	const double Now = WorldTimeOverride &gt;= 0 ? WorldTimeOverride : GetWorld()-&gt;GetTimeSeconds();
+	const bool bMistake = Outcome == E::GuardBreak || Outcome == E::NoResponseHit || Outcome == E::HitWhileBlocking
+		|| Outcome == E::Grabbed || Outcome == E::GreedyHit;
+	if (bMistake) Mistakes.Add(Now);
+	UpdateMistakeWindow(Now);
+	auto&amp; T = Telemetry.Tension;
+	const float Scale = bMistake ? T.MistakeClusterMultiplier : 1.f;
+	switch (Outcome)
+	{
+	case E::PerfectDeflect:            T.DefenseDim -= 12; break;
+	case E::GuardBreak:                T.DefenseDim += 40 * Scale; break;
+	case E::HitWhileBlocking:          T.DefenseDim += 20 * Scale; break;
+	case E::NoResponseHit:             T.DefenseDim += 30 * Scale; break;
+	case E::PerfectDodge:              T.DodgeDim   -= 8;  break;
+	case E::HeavyHit:                  T.OffenseDim -= 15; break;
+	case E::WeaponSwitchHit:           T.OffenseDim -= 15; break;
+	case E::BreakCaused:               T.OffenseDim -= 10; break;
+	case E::EnemyKilled:               T.RhythmDim  -= 30; break;
+	// ... 其余 11 项事件按同表累加
+	}
+	T.DefenseDim = FMath::Clamp(T.DefenseDim, -60.f, 60.f);
+	T.DodgeDim   = FMath::Clamp(T.DodgeDim,   -60.f, 60.f);
+	T.OffenseDim = FMath::Clamp(T.OffenseDim, -60.f,  0.f);
+	T.RhythmDim  = FMath::Clamp(T.RhythmDim,  -60.f, 60.f);
+	RefreshScore();
+}
+
+void UPBZCombatDirectorSubsystem::RefreshScore()
+{
+	auto&amp; T = Telemetry.Tension;
+	T.Score = FMath::Clamp(40.f + T.DefenseDim + T.DodgeDim + T.OffenseDim + T.RhythmDim + T.HealthDim + T.PostureDim, 0.f, 100.f);
+	T.Tier = PBZAITypeUtils::ScoreToTensionTier(T.Score);
+	constexpr float CooldownScales[] = {0.75f, 0.88f, 1.f, 1.15f, 1.30f, 1.45f};
+	T.CooldownScale = CooldownScales[static_cast&lt;uint8&gt;(T.Tier)];
+	T.AggressionScale = PBZAITypeUtils::AggressionScale(T.Tier);
+	Telemetry.EffectiveRequestCooldownSec = RequestCooldownSec * T.CooldownScale;
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 05 群战构图相机与 CommonUI 战斗 HUD ==================== -->
+  <section id="camera-hud">
+    <div class="num"><span>05</span> 威胁优先群战构图相机与纯 C++ CommonUI 战斗界面</div>
+    <h2>把关键威胁留在视野里，让战斗界面保持清爽</h2>
+    <p>
+      1v3 混战中，玩家常常因为镜头太近看不到侧翼冲锋的关刀兵，或者界面堆满英文调试字符遮住刀光。M5 对群战镜头求解器做了升级，并把原先用 <code>Canvas</code> 临时画的战斗界面改成了纯 C++ 搭的 <strong>CommonUI</strong> 界面。
+    </p>
+
+    <h3>1. 群战构图排序截断、非锁定自动拉距与加速度限幅弹簧</h3>
+    <p>
+      原先的群战相机只在硬锁定敌人时才启用，截断候选名单时还容易按场景遍历顺序把远处举红眼的精英截掉。M5 在 <code>PBZCameraComponent</code> 和 <code>FPBZGroupFramingSolver</code> 里补了三项改动：
+    </p>
+    <ul>
+      <li><strong>按锁定、出招、持令牌三项优先级排序</strong>：<code>SortGroupFramingCandidates()</code> 在截断到 <code>MaxFramedEnemies = 4</code> 之前，先按 <code>Priority = (Locked ? 4 : 0) | (Attacking/BlueEye/RedEye ? 2 : 0) | (TokenHolder ? 1 : 0)</code> 排顺序，同级再比距离。这样持令牌主攻手和亮蓝红眼的敌人不会被近处没出招的小兵挤出视野。</li>
+      <li><strong>锁定和非锁定都能自动拉距</strong>：活跃敌人 <code>≥ 2</code> 时，就算玩家没开硬锁定，<code>CameraType.Combat.Group</code> 也会自动切进来生效。非锁定下保留 <code>PlayerFocusShare = 0.85</code>（敌群重心只占 <code>0.15</code>，镜头不会乱飘），并按 <code>MinFramingDistance = 500 cm</code>、<code>ZoomOutSpeed = 3.0</code>（快拉远）和 <code>ZoomInSpeed = 0.8</code>（慢收回）展开视野。</li>
+      <li><strong>纵深平衡迟滞与 <code>360°/s²</code> 限幅弹簧</strong>：当敌群沿镜头前后方向拉长、纵横比达到 <code>DepthBalanceEnterRatio = 1.05</code> 时开启侧偏角，降回 <code>1.0</code> 以下才退出，避免接近正方形站位时反复抖动；偏航弹簧按最大 <code>1/60 s</code> 子步积分，角加速度限制在 <code>±360°/s²</code> 内，左右肩切换或偶发掉帧时镜头也不会猛甩。</li>
+    </ul>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 5 · 群战相机威胁优先构图流水线与 CommonUI 界面分区</span>
+        <small>阵营过滤 → 4|2|1 优先级 Top-4 截断 → 权重重心与 500cm 最小构图距 → CommonUI 分区渲染</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="群战相机威胁优先构图流水线与 CommonUI 界面结构图">
+          <defs>
+            <marker id="arr-chb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-cht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+            </marker>
+          </defs>
+
+          <!-- Top: Group Camera Pipeline -->
+          <rect x="14" y="14" width="972" height="142" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+          <text x="32" y="37" font-size="11.2" font-weight="700" fill="#2049b8">① 群战弹簧构图相机（DA_CameraMode_Group · FOV 75° · 震屏缩放 0.5×）</text>
+
+          <rect x="30" y="50" width="194" height="90" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="127" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">1. 敌对筛选与自动切入</text>
+          <text x="127" y="88" text-anchor="middle" font-size="8.9" fill="#4f607a">Static-only 视线检测</text>
+          <text x="127" y="104" text-anchor="middle" font-size="8.9" fill="#4f607a">过滤非敌对单位</text>
+          <text x="127" y="121" text-anchor="middle" font-size="8.8" fill="#2049b8">1v3 非锁定亦自动激活</text>
+
+          <line x1="224" y1="95" x2="246" y2="95" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-chb)"/>
+
+          <rect x="248" y="50" width="224" height="90" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="360" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">2. 威胁优先排序与 Top-4 截断</text>
+          <text x="360" y="88" text-anchor="middle" font-size="8.9" fill="#2049b8">Bit 2 (4)：硬锁定目标</text>
+          <text x="360" y="104" text-anchor="middle" font-size="8.9" fill="#b82925">Bit 1 (2)：Attacking / 蓝红眼</text>
+          <text x="360" y="121" text-anchor="middle" font-size="8.9" fill="#8d490b">Bit 0 (1)：AI.Token.Holder</text>
+
+          <line x1="472" y1="95" x2="494" y2="95" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-chb)"/>
+
+          <rect x="496" y="50" width="226" height="90" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="609" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">3. 按权重连乘算重心与拉距</text>
+          <text x="609" y="88" text-anchor="middle" font-size="8.9" fill="#4f607a">Lock 2.2× · Threat 1.85× · Token 1.65×</text>
+          <text x="609" y="104" text-anchor="middle" font-size="8.9" fill="#056b5c">MinFraming 500cm (Max 1000cm)</text>
+          <text x="609" y="121" text-anchor="middle" font-size="8.8" fill="#4f607a">快拉远 3.0 / 慢收回 0.8</text>
+
+          <line x1="722" y1="95" x2="744" y2="95" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-chb)"/>
+
+          <rect x="746" y="50" width="224" height="90" rx="7" fill="#fff" stroke="#b9ccef"/>
+          <text x="858" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">4. 纵深平衡与加速度限幅</text>
+          <text x="858" y="88" text-anchor="middle" font-size="8.9" fill="#4f607a">DepthRatio ≥ 1.05 进 / &lt; 1.0 出</text>
+          <text x="858" y="104" text-anchor="middle" font-size="8.9" fill="#8d490b">临界阻尼弹簧 · 限幅 360°/s²</text>
+          <text x="858" y="121" text-anchor="middle" font-size="8.8" fill="#4f607a">非锁定偏航只作用视角不污染控制角</text>
+
+          <!-- Bottom: CommonUI HUD Ownership -->
+          <rect x="14" y="172" width="972" height="140" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+          <text x="32" y="195" font-size="11.2" font-weight="700" fill="#056b5c">② 纯 C++ CommonUI 战斗界面（UPBZCombatHUDWidget）与 HUD 分工</text>
+
+          <rect x="30" y="208" width="218" height="90" rx="7" fill="#fff" stroke="#9dd2c5"/>
+          <text x="139" y="228" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">左下：主角状态组</text>
+          <text x="139" y="246" text-anchor="middle" font-size="8.8" fill="#4f607a">-45° 斜切血条 / 杀气条 MID</text>
+          <text x="139" y="263" text-anchor="middle" font-size="8.8" fill="#8d490b">parrylight 精防/蓝眼/鬼步闪光</text>
+          <text x="139" y="280" text-anchor="middle" font-size="8.8" fill="#b82925">血瓶红光 R 通道充能遮罩</text>
+
+          <rect x="264" y="208" width="218" height="90" rx="7" fill="#fff" stroke="#9dd2c5"/>
+          <text x="373" y="228" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">右下：双武器与绝技组</text>
+          <text x="373" y="246" text-anchor="middle" font-size="8.8" fill="#4f607a">唐刀 / 双刀主副菱形动态切换</text>
+          <text x="373" y="263" text-anchor="middle" font-size="8.8" fill="#4f607a">1 / Q 键帽 + 书法绝技槽</text>
+          <text x="373" y="280" text-anchor="middle" font-size="8.8" fill="#056b5c">CounterReady 弹出反击光效</text>
+
+          <rect x="498" y="208" width="228" height="90" rx="7" fill="#fff" stroke="#9dd2c5"/>
+          <text x="612" y="228" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">顶部 + 3D 投影层</text>
+          <text x="612" y="246" text-anchor="middle" font-size="8.8" fill="#8d490b">顶部：对决/群战 · 中文敌名 · 六档张力</text>
+          <text x="612" y="263" text-anchor="middle" font-size="8.8" fill="#4f607a">最多 6 个按敌独立拖尾头顶条</text>
+          <text x="612" y="280" text-anchor="middle" font-size="8.8" fill="#b82925">10Hz 节流投影 spine_04 处决 [E]</text>
+
+          <rect x="742" y="208" width="228" height="90" rx="7" fill="#fffaf0" stroke="#e4c995"/>
+          <text x="856" y="228" text-anchor="middle" font-size="10" font-weight="700" fill="#8d490b">与 Canvas HUD 权责拆分</text>
+          <text x="856" y="246" text-anchor="middle" font-size="8.8" fill="#142747">pbz.CommonUIHUD = 1（默认）</text>
+          <text x="856" y="263" text-anchor="middle" font-size="8.8" fill="#4f607a">Canvas 仅留雷达与可选调试面板</text>
+          <text x="856" y="280" text-anchor="middle" font-size="8.8" fill="#056b5c">NullRHI 无渲染验收自动手动刷新</text>
+        </svg>
+      </div>
+    </div>
+
+    <h3>2. 纯 C++ <code>UPBZCombatHUDWidget</code> 的三个实现细节</h3>
+    <ul>
+      <li><strong>按敌人对象各自保存掉血拖尾</strong>：屏幕最多显示 6 个头顶条，按“锁定 / 令牌 / 蓝红眼 &gt; 其他可见敌兵”分两轮填入槽位。如果拖尾数值存在槽位数组里，敌人优先级变化发生换槽时，会把 A 的掉血拖尾闪到 B 头上。<code>OverheadTrails</code> 改成 <code>TMap&lt;TWeakObjectPtr&lt;const APBZNPCCharacter&gt;, FOverheadTrail&gt;</code> 后，换槽也不会串位。</li>
+      <li><strong>顶部战况条全中文化，与调试开关独立</strong>：只要进入 <code>1v1 / 1v3</code> 遭遇战，顶部就会显示紧凑的 <code>对决 / 群战</code>、<code>紫衣枪兵 / 关刀兵 / 山匪</code> 和 <code>从容 ~ 绝境</code> 六档变色张力条，不把内部 Actor 实例名（如 <code>PBZNPCCharacter_C_0</code>）露给玩家，也不受 <code>pbz.DirectorDebug</code> 开关影响。</li>
+      <li><strong>无渲染环境（NullRHI）和抓拍即时生效</strong>：监听 <code>pbz.CombatHUD</code> 与 <code>pbz.CommonUIHUD</code> 的 <code>OnChangedDelegate</code>，暂停帧下也能立刻切换显隐；在无显卡自动化测试下，<code>APBZPlayerController::PlayerTick()</code> 会主动调 <code>RefreshHUD()</code>，保证测试读到的界面状态和真机一致。</li>
+    </ul>
+
+    <div class="video-board" id="demo-1v3-tension">
+      <div class="video-head">
+        <b>实机演示 03 · 1v3 群战 CommonUI 战斗界面、心理张力升降与非锁定自动构图</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m5_cover_1v3_squad.png">
+          <source src="media/m5_demo_1v3_tension_hud.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="11.77" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">11.77s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.40s · 1v3 遭遇战展开，未锁定态自动切入群战广角构图，顶部显示“群战 · 紫衣枪兵 · 均衡”</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.40" data-phase="0.40s · 1v3 遭遇战展开，未锁定态自动启用群战构图，三名敌兵头顶条与主攻金标同步就绪">0.4s 1v3 开战构图</button>
+            <button type="button" data-sec="4.50" data-phase="4.50s · 6 秒失误窗叠加破防与低血，顶部张力条染成深红进入“绝境”，左下血条呈现红色掉血拖尾">4.5s 绝境升压 HUD</button>
+            <button type="button" data-sec="7.30" data-phase="7.30s · 主角唐刀重斩与精防连续扳回节奏，顶部张力回落至“稳健”，右下切换双刀易武">7.3s 稳健降压反打</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        纯实机 CommonUI 战斗界面录制（关闭所有调试框与 3D 线框，保留实机同步音效）。重点留意屏幕顶部紧凑中文战况条从 <strong>均衡 → 绝境（猩红满条）→ 稳健（青绿回落）</strong> 的实时切换，以及左下血条拖尾和右下 <code>1 / Q</code> 切武菱形同步联动。
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-groupcam-debug">
+      <div class="video-head">
+        <b>3D Debug 演示 04 · 群战构图重心、威胁优先级连线与锁定 LazyYaw 椭圆</b>
+        <span class="badge-debug">3D DEBUG · pbz.DrawTargetingCameraDebug 1 · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m5_debug_group_camera.png">
+          <source src="media/m5_debug_group_camera_framing.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="11.17" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">11.17s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">3.00s · 非锁定 1v3 群战自动拉距至 500 cm，洋红重心球向金色 [TOKEN 1.65x] 与红色 [THREAT] 偏移</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="1.20" data-phase="1.20s · 非锁定态下自动激活 GroupCombat，臂长拉至 500cm 并实时连接 3 名候选">1.2s 非锁定自动群战</button>
+            <button type="button" data-sec="3.00" data-phase="3.00s · 持令牌主攻手（金色 1.65x）与普通外圈敌兵（紫色 1.00x）分色标注，重心偏向威胁侧">3.0s 令牌权重拉偏</button>
+            <button type="button" data-sec="6.20" data-phase="6.20s · 切入硬锁定后地面显现 130×90 cm 青色 LazyYaw 椭圆死区，锁定 2.2x 与令牌/危招叠加">6.2s 硬锁叠加 LazyYaw</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        开启 <code>pbz.DrawTargetingCameraDebug 1</code> 录制：前半段（<code>0–5.2s</code>）演示<strong>非锁定态</strong>自动激活群战构图，洋红球实时标出 <code>GROUP CENTROID | Arm=500cm | Framed=3</code>；后半段（<code>5.2–11.2s</code>）开启硬锁定，展示 <code>LazyYaw</code> 椭圆死区与 <code>[LOCK 2.2x] / [TOKEN 1.65x] / [THREAT 1.85x]</code> 多重权重叠乘。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_tension_hud_overwhelmed.png" alt="M5 1v3 群战实机定格：主角处于低血低杀气并叠加 6 秒连续失误窗，顶部 CommonUI 战况条显示群战、紫衣枪兵与猩红色绝境满条">
+        </button>
+        <figcaption><strong>实机定格 · 绝境张力与 CommonUI 层次：</strong>顶部猩红 <code>绝境</code> 满条与左下血条红色掉血拖尾同步显示，画面中央没有调试文字遮挡。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_debug_group_camera.png" alt="M5 3D Debug 定格：pbz.DrawTargetingCameraDebug 1 展示非锁定态洋红 GROUP CENTROID 球（Arm=500cm, Framed=3）、金色 TOKEN 1.65x 连线与紫色普通候选连线">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 非锁定群战构图重心：</strong>洋红球标注 <code>Arm=500cm | Framed=3</code>，金色连线为 <code>[TOKEN 1.65x]</code> 持权主攻手，紫色连线为普通外圈单位。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid" style="grid-template-columns:1fr;">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_camera_group_combat.png" alt="UE 5.8 DataAsset 编辑器打开 DA_CameraMode_Group 展示 Group Framing 参数：MinFramingDistance=500、ZoomOutSpeed=3.0、ZoomInSpeed=0.8、MaxFramedEnemies=4、TokenHolderWeightMultiplier=1.65、YawMaxAcceleration=360">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_CameraMode_Group</code>：</strong>集中配置群战构图 13 项核心参数（<code>MinFramingDistance = 500</code>、<code>ZoomOut / In = 3.0 / 0.8</code>、<code>Locked 2.2 / Attacking 1.85 / Token 1.65</code>、<code>DepthBalance 1.05 / 1.0</code> 与 <code>YawMaxAcceleration = 360°/s²</code>）。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-camera-hud">
+      <summary>PBZCameraSolvers.cpp (L144–177) &amp; PBZCombatHUDWidget.cpp (L542–582) · 群战候选取舍排序与顶部中文化张力条</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Camera/PBZCameraSolvers.cpp · L144–177 &amp; UI/PBZCombatHUDWidget.cpp · L542–582</div>
+      <pre><code class="language-cpp">// [PBZCameraSolvers.cpp] 截断至 MaxFramedEnemies=4 前按 锁定(4) | 危招(2) | 令牌(1) 排序
+void FPBZGroupFramingSolver::SortGroupFramingCandidates(TArray&lt;AActor*&gt;&amp; Candidates, const FVector&amp; PlayerPos,
+	const AActor* LockedTarget, int32 MaxFramedEnemies)
+{
+	struct FRank { AActor* Actor; int32 Priority; double DistanceSq; };
+	TArray&lt;FRank, TInlineAllocator&lt;16&gt;&gt; Ranked;
+	for (AActor* Actor : Candidates)
+	{
+		if (!IsValid(Actor)) continue;
+		const FGroupThreat Threat(Actor);
+		const int32 Priority = (Actor == LockedTarget ? 4 : 0) | (Threat.bAttacking ? 2 : 0) | (Threat.bHasToken ? 1 : 0);
+		Ranked.Add({Actor, Priority, FVector::DistSquared(PlayerPos, Actor-&gt;GetActorLocation())});
+	}
+	Ranked.Sort([](const FRank&amp; A, const FRank&amp; B)
+	{
+		if (A.Priority != B.Priority) return A.Priority &gt; B.Priority;
+		if (A.DistanceSq != B.DistanceSq) return A.DistanceSq &lt; B.DistanceSq;
+		return A.Actor-&gt;GetUniqueID() &lt; B.Actor-&gt;GetUniqueID();
+	});
+	Candidates.Reset();
+	for (int32 Index = 0; Index &lt; FMath::Min(Ranked.Num(), MaxFramedEnemies); ++Index)
+		Candidates.Add(Ranked[Index].Actor);
+}
+
+// [PBZCombatHUDWidget.cpp] 顶部战况条仅响应真实遭遇战模式，映射中文敌名与六档张力色板
+const auto* Leader = Director-&gt;GetCurrentLeader();
+if (Leader &amp;&amp; !Leader-&gt;HasStateTag(PBZGameplayTags::AI_Token_Holder)) Leader = nullptr;
+Show(LeaderLabel, Leader != nullptr);
+if (Leader &amp;&amp; Leader != DisplayedLeader.Get()) LeaderLabel-&gt;SetText(GetNPCDisplayName(*Leader));
+
+const auto&amp; Tension = Director-&gt;GetTensionSnapshot();
+if (bModeChanged || DisplayedTier != Tension.Tier)
+{
+	static const FText Names[] = {
+		LOCTEXT("Calm", "从容"), LOCTEXT("Steady", "稳健"), LOCTEXT("Neutral", "均衡"),
+		LOCTEXT("Pressured", "承压"), LOCTEXT("Panic", "紧迫"), LOCTEXT("Overwhelmed", "绝境")
+	};
+	DisplayedTier = Tension.Tier;
+	const uint8 Index = static_cast&lt;uint8&gt;(DisplayedTier);
+	TierLabel-&gt;SetText(Names[Index]);
+	TensionBar-&gt;SetFillColorAndOpacity(Colors[Index]);
+}</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 06 主角 SimpleExecution 破防追击与对群清场 ==================== -->
+  <section id="simple-exec">
+    <div class="num"><span>06</span> 主角 SimpleExecution：破防普攻追击与 360° 围殴清场</div>
+    <h2>面对围攻不必挨个按 E 处决：打穿一人架势后一记普攻横扫全队</h2>
+    <p>
+      M4 的双人处决（按 <code>[E]</code>）动作时间长，更适合收割残血目标；但在 1v3 群战里，敌人血量还高、只是刚被弹反或打空杀气进入 <code>CharacterState.Stand.Break</code> 时，玩家往往需要一招起手快、带无敌且能顺便扫开周围敌人的追击——这就是 <strong><code>SimpleExecution</code></strong>（破防普攻追击 / 对群清场）。
+    </p>
+
+    <h3>1. 路由优先级、目标去重与前后双探测球分类</h3>
+    <p>
+      玩家按下轻击（<code>Input.Action.LightAttack</code>）时，<code>UPBZCombatComponent</code> 仍然按常规动作优先级走：<strong>空中下劈 → 拔刀起手 → 冲刺/闪避后 <code>A_Dash</code> → 地面常态普攻起手检测 <code>SimpleExecution</code> → 常规 <code>LightOpener</code></strong>；连段中（<code>Combo</code> 窗口）如果刚把近身敌兵打出 <code>Stand.Break</code>，再按普攻也能直接切进 <code>SimpleExecution</code>。为了防止对着同一个破防敌人连续刷无敌清场，<code>ConsumedSimpleExecBreakTargets</code> 会记下该目标本次破防已经触发过一次，直到对方退出破防状态或满 5 秒后才允许再次触发。
+    </p>
+    <p>
+      检索到 <code>SimpleExecutionCheckRadiusCm = 300 cm</code> 内首个破防敌兵（优先当前锁定/软锁目标）后，以 <code>ForwardDir = (Broken − Hero).GetSafeNormal2D()</code> 为基准，构造一前一后两个半径均为 <strong><code>150 cm</code></strong> 的探测球（前方圆心 <code>+120 cm</code>、后方圆心 <code>−150 cm</code>，以法向点积 <code>DotFwd = -0.15</code> 分界）统计周围存活敌兵数，并映射为 4 种局势：
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 6 · SimpleExecution 前后双探测球几何与 4 局势 / 9 招式路由表</span>
+        <small>300cm 破防检索圈 + 前 (+120, R150) / 后 (-150, R150) 双球 → 4 类局势 → 唐刀 5 招 / 双刀 4 招</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 1000 326" role="img" aria-label="SimpleExecution 前后双探测球几何与招式路由图">
+          <defs>
+            <marker id="arr-seb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+            </marker>
+            <marker id="arr-ser" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Dual Sphere Top-Down Diagram -->
+          <rect x="14" y="14" width="446" height="298" rx="10" fill="#fcfdff" stroke="#d1dceb"/>
+          <text x="237" y="37" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">① 前后双探测球俯视几何（以主破防目标为正前）</text>
+
+          <!-- 300cm outer check ring -->
+          <circle cx="237" cy="176" r="118" fill="none" stroke="#d99a26" stroke-width="2" stroke-dasharray="6,4"/>
+          <text x="237" y="72" text-anchor="middle" font-size="8.8" font-weight="700" fill="#8d490b">300 cm 破防检索圈（SimpleExecutionCheckRadius）</text>
+
+          <!-- Back Sphere (-150, R150) -->
+          <circle cx="169" cy="176" r="66" fill="#f7e3f7" fill-opacity="0.55" stroke="#a62ca6" stroke-width="2"/>
+          <text x="128" y="124" text-anchor="middle" font-size="8.8" font-weight="700" fill="#8b1f8b">后球 -150cm</text>
+          <text x="128" y="137" text-anchor="middle" font-size="8.2" fill="#8b1f8b">R = 150cm</text>
+
+          <!-- Front Sphere (+120, R150) -->
+          <circle cx="292" cy="176" r="66" fill="#dff4fb" fill-opacity="0.60" stroke="#0b86b8" stroke-width="2"/>
+          <text x="344" y="124" text-anchor="middle" font-size="8.8" font-weight="700" fill="#0b6f99">前球 +120cm</text>
+          <text x="344" y="137" text-anchor="middle" font-size="8.2" fill="#0b6f99">R = 150cm</text>
+
+          <!-- Hero -->
+          <circle cx="237" cy="176" r="13" fill="#142747"/>
+          <text x="237" y="180" text-anchor="middle" font-size="8.8" font-weight="700" fill="#fff">主角</text>
+          <line x1="250" y1="176" x2="296" y2="176" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-seb)"/>
+
+          <!-- Primary Broken Enemy -->
+          <circle cx="312" cy="176" r="13" fill="#fff2d9" stroke="#d99a26" stroke-width="2.2"/>
+          <text x="312" y="180" text-anchor="middle" font-size="8.2" font-weight="700" fill="#8d490b">破防</text>
+          <text x="312" y="201" text-anchor="middle" font-size="8.1" font-weight="700" fill="#8d490b">Front #1</text>
+
+          <!-- Second Front Enemy -->
+          <circle cx="296" cy="218" r="11" fill="#eaf1ff" stroke="#0b86b8" stroke-width="1.8"/>
+          <text x="296" y="221" text-anchor="middle" font-size="8" font-weight="700" fill="#0b6f99">F#2</text>
+
+          <!-- Back Enemy -->
+          <circle cx="154" cy="186" r="11" fill="#fdf0ef" stroke="#a62ca6" stroke-width="1.8"/>
+          <text x="154" y="189" text-anchor="middle" font-size="8" font-weight="700" fill="#8b1f8b">B#1</text>
+
+          <text x="237" y="302" text-anchor="middle" font-size="8.8" fill="#4f607a">DotFwd ≥ -0.15 计入前球 · DotFwd &lt; -0.15 计入后球 · 高差需在 ±200cm 内</text>
+
+          <!-- Right: 4 Situations -> 9 Moves -->
+          <rect x="478" y="14" width="508" height="298" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+          <text x="732" y="37" text-anchor="middle" font-size="11.2" font-weight="700" fill="#b82925">② ClassifySimpleExecutionSituation 判定与起手增益</text>
+
+          <rect x="494" y="50" width="476" height="44" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="508" y="69" font-size="9.6" font-weight="700" fill="#b82925">Surround360（Front ≥ 2 &amp;&amp; Back ≥ 1）</text>
+          <text x="508" y="85" font-size="8.8" fill="#4f607a">唐刀：Tang.SimpleExec.360（大回旋横扫） · 双刀：Double.SimpleExec.360（4 段双刃旋风）</text>
+
+          <rect x="494" y="102" width="476" height="44" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="508" y="121" font-size="9.6" font-weight="700" fill="#8d490b">FrontBack（Front ≥ 1 &amp;&amp; Back ≥ 1）</text>
+          <text x="508" y="137" font-size="8.8" fill="#4f607a">唐刀：Tang.SimpleExec.FrontBack · 双刀：Double.SimpleExec.FrontBack（3 段前后夹击反打）</text>
+
+          <rect x="494" y="154" width="476" height="44" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="508" y="173" font-size="9.6" font-weight="700" fill="#2049b8">Multi（Front ≥ 2 &amp;&amp; Back == 0）</text>
+          <text x="508" y="189" font-size="8.8" fill="#4f607a">唐刀：Tang.SimpleExec.Multi（2 段扇形连斩） · 双刀：Double.SimpleExec.Multi（双刃横扫）</text>
+
+          <rect x="494" y="206" width="476" height="44" rx="6" fill="#fff" stroke="#ecc5c3"/>
+          <text x="508" y="225" font-size="9.6" font-weight="700" fill="#056b5c">Single（Front == 1 &amp;&amp; Back == 0）</text>
+          <text x="508" y="241" font-size="8.8" fill="#4f607a">唐刀：目标 ≤35% 血走 SingleLowHP，否则 Single · 双刀：Double.SimpleExec.Single（4 段追击）</text>
+
+          <rect x="494" y="260" width="476" height="40" rx="6" fill="#fff2d9" stroke="#d99a26"/>
+          <text x="732" y="277" text-anchor="middle" font-size="9.3" font-weight="700" fill="#8d490b">起手即授：Invulnerable 无敌 + Lv.3 霸体 + Shachi +30 + CantDeflect 物理刀刃扫掠</text>
+          <text x="732" y="292" text-anchor="middle" font-size="8.8" fill="#5e401c">Combo 窗口按轻击无缝派生 Light.AA · 按易武派生另一把武器 SWT</text>
+        </svg>
+      </div>
+    </div>
+
+    <h3>2. 物理刀刃扫掠与 9 套 <code>SimpleExecution</code> 蒙太奇规格</h3>
+    <p>
+      离线构建器 <code>FPBZAIAssetBuilder::BuildSimpleExecutionMoveSets()</code> 为每套清场蒙太奇写入 5 条通知轨道（<code>ActionPhase</code>、<code>RotationAndWarp</code>、<code>MeleeBullet</code>、<code>Endure</code>、<code>WeaponTrail</code>）。所有 <code>MeleeBullet</code> 都走<strong>真实物理刀刃扫掠</strong>（<code>AttackBox.Attachment = NAME_None</code>），并按唐刀 <code>98.32 cm</code>、双刀 <code>83.0 cm</code> 校准刀尖 <code>TipZ</code> 与 <code>Niagara</code> 刀光丝带，不挂以角色为圆心的超大球形判定盒，避免刀还没挥到、旁边的敌人就被空气震飞。
+    </p>
+
+    <div class="data-table">
+      <table>
+        <caption>9 套主角 SimpleExecution 蒙太奇参数总览<span>来源：PBZAIAssetBuilder.cpp · 全部 ShachiCost = 0、ShachiRegenOnStart = +30、ActionPriority = 4、BreakEndureLevel = 3</span></caption>
+        <thead>
+          <tr><th>武器</th><th>招式 Tag</th><th>局势条件</th><th class="numcol">命中段数</th><th class="numcol">基础 HP / 杀气</th><th>Act / Combo 窗 (s)</th><th>派生衔接</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>唐横刀</strong></td><td><code>Tang.SimpleExec.Single</code></td><td>单体（&gt;35% 血）</td><td class="numcol">1 段重斩</td><td class="numcol">95 / 70</td><td><code>0.95 / 0.38</code></td><td><code>Tang.AA</code> / <code>Double.SWT</code></td></tr>
+          <tr><td><strong>唐横刀</strong></td><td><code>Tang.SimpleExec.SingleLowHP</code></td><td>单体（≤35% 血）</td><td class="numcol">2 段追斩（1.5×）</td><td class="numcol">120 / 80</td><td><code>1.33 / 0.39</code></td><td><code>Tang.AA</code> / <code>Double.SWT</code></td></tr>
+          <tr><td><strong>唐横刀</strong></td><td><code>Tang.SimpleExec.Multi</code></td><td>前方 2+ 敌</td><td class="numcol">2 段横扫</td><td class="numcol">110 / 90</td><td><code>1.32 / 0.67</code></td><td><code>Tang.AA</code> / <code>Double.SWT</code></td></tr>
+          <tr><td><strong>唐横刀</strong></td><td><code>Tang.SimpleExec.FrontBack</code></td><td>前后夹击</td><td class="numcol">1 段回身斩</td><td class="numcol">115 / 95</td><td><code>1.74 / 0.25</code></td><td><code>Tang.AA</code> / <code>Double.SWT</code></td></tr>
+          <tr><td><strong>唐横刀</strong></td><td><code>Tang.SimpleExec.360</code></td><td>前 2+ 且后 1+</td><td class="numcol">1 段 360° 长扫</td><td class="numcol">125 / 100</td><td><code>1.78 / 0.77</code></td><td><code>Tang.AA</code> / <code>Double.SWT</code></td></tr>
+          <tr><td><strong>双刀</strong></td><td><code>Double.SimpleExec.Single</code></td><td>单体</td><td class="numcol">4 段双刃连斩</td><td class="numcol">95 / 75</td><td><code>2.52 / 0.52</code></td><td><code>Double.AA</code> / <code>Tang.SWT</code></td></tr>
+          <tr><td><strong>双刀</strong></td><td><code>Double.SimpleExec.Multi</code></td><td>前方 2+ 敌</td><td class="numcol">1 段双刃齐扫</td><td class="numcol">110 / 90</td><td><code>1.37 / 0.82</code></td><td><code>Double.AA</code> / <code>Tang.SWT</code></td></tr>
+          <tr><td><strong>双刀</strong></td><td><code>Double.SimpleExec.FrontBack</code></td><td>前后夹击</td><td class="numcol">3 段双刃反打</td><td class="numcol">115 / 95</td><td><code>1.50 / 0.87</code></td><td><code>Double.AA</code> / <code>Tang.SWT</code></td></tr>
+          <tr><td><strong>双刀</strong></td><td><code>Double.SimpleExec.360</code></td><td>前 2+ 且后 1+</td><td class="numcol">4 段 360° 旋风</td><td class="numcol">125 / 100</td><td><code>1.88 / 0.61</code></td><td><code>Double.AA</code> / <code>Tang.SWT</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="video-board" id="demo-simpleexec-crowd">
+      <div class="video-head">
+        <b>实机 + 3D Debug 演示 05 · 前后双探测球分类（360）与唐刀 / 双刀围殴清场连段</b>
+        <span class="badge-debug">DEBUG SPHERES → CLEAN GAMEPLAY · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m5_debug_simpleexec_spheres.png">
+          <source src="media/m5_demo_simple_execution_crowd.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="10.23" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">10.23s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row" style="justify-content:space-between;">
+          <span class="deck-phase">0.85s · 开启 pbz.DrawSimpleExecDebug 1，300cm 破防圈与前后 150cm 双球将 1v3 判为 360</span>
+          <div class="deck-stills">
+            <button type="button" data-sec="0.85" data-phase="0.85s · 3D Debug 展示 300cm 琥珀圈、前方青色球（2 敌）与背后品红球（1 敌）→ 判为 SimpleExec.360">0.85s 双球 360 判定</button>
+            <button type="button" data-sec="3.05" data-phase="3.05s · 关闭 Debug 后按普攻触发唐刀 SimpleExec.360，360° 血黑刀光扫中全部 3 敌并无缝接 Tang.AA">3.05s 唐刀 360 清场</button>
+            <button type="button" data-sec="6.80" data-phase="6.80s · 切换双刀在 360 围攻下按普攻，触发 Double.SimpleExec.360 四段双刃旋风并接 Double.AA">6.80s 双刀 360 旋风</button>
+          </div>
+        </div>
+      </div>
+      <div class="video-caption">
+        前半段（<code>0–2.2s</code>）开启 <code>pbz.DrawSimpleExecDebug 1</code>，展示前后双探测球范围和实时选出的招式 Tag；<code>2.2s</code> 后自动关闭 3D 线框，切回纯实机画面演示唐横刀和双刀的 <code>SimpleExec.360</code> 横扫三敌后接 <code>Light.AA</code>。
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_debug_simpleexec_spheres.png" alt="M5 3D Debug 定格：pbz.DrawSimpleExecDebug 1 展示 300cm 琥珀圈、青色前球（PRIMARY BROKEN FRONT #1 + FRONT #2）与品红后球（BACK #1），头顶输出 SimpleExec: 360 -> Combat.Move.Tang.SimpleExec.360">
+        </button>
+        <figcaption><strong>3D Debug 定格 · 前后双探测球判定：</strong>琥珀色 <code>300 cm</code> 圈锁定破防主目标，青色前球计入 2 敌、品红后球计入 1 敌，选出 <code>Combat.Move.Tang.SimpleExec.360</code>。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_simpleexec_tang_360.png" alt="M5 实机定格：主角唐横刀释放 SimpleExec.360 大回旋横扫，血黑色 Niagara 刀光横贯三名围攻敌兵并同步触发掉血拖尾">
+        </button>
+        <figcaption><strong>实机定格 · 唐刀 <code>SimpleExec.360</code>：</strong>真实物理刀刃配合 <code>TipZ = 98.32 cm</code> 血黑刀光横扫三敌，起手自带无敌与 <code>+30</code> 杀气回复。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m5_simpleexec_double_360.png" alt="M5 实机定格：主角双刀释放 Double.SimpleExec.360 旋风清场，右下武器框同步切为双刀图标，地面铺开多枚暗红血迹">
+        </button>
+        <figcaption><strong>实机定格 · 双刀 <code>SimpleExec.360</code>：</strong>4 段双刃齐扫覆盖 360° 围攻敌群，右下武器与绝技菱形同步显示双刀态。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_moveset_tang_simpleexec.png" alt="UE 5.8 DataAsset 编辑器打开 DA_MoveSet_TangBlade 并过滤 Simple Exec Move，展示 5 个 SimpleExec 路由 Tag 与 SimpleExecutionMoves 数组详情">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_MoveSet_TangBlade</code>（过滤 <code>Simple Exec Move</code>）：</strong>独立挂载 5 个唐刀清场路由 Tag 与 <code>SimpleExecutionMoves</code> 招式表（<code>ShachiCost = 0</code>、<code>ShachiRegenOnStart = 30.0</code>、<code>GrantInvulnerableDuringMove = true</code>）。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_moveset_double_simpleexec.png" alt="UE 5.8 DataAsset 编辑器打开 DA_MoveSet_DoubleBlade 并过滤 Simple Exec Move，展示 4 个双刀清场路由 Tag 与 SimpleExecutionMoves 详情">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>DA_MoveSet_DoubleBlade</code>（过滤 <code>Simple Exec Move</code>）：</strong>独立挂载 4 个双刀清场路由 Tag（<code>SingleLowHP</code> 为空时自动回落至 <code>Single</code>），不影响原有 26 招常规招式表。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_montage_tang_simpleexec_360.png" alt="UE 5.8 Montage 编辑器打开 AM_Hun_Tang_SimpleExec_360，高亮选中 MeleeBullet 轨道上的 PBZ Melee Bullet 区间通知，右侧 Details 面板清晰显示 Unblockable/CantDeflect、Deflect.Direction.RM 与 Normal.Knockback.Light">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_Hun_Tang_SimpleExec_360</code>（选中 <code>MeleeBullet</code> 轨道唯一区间通知）：</strong>右侧 <code>Details</code> 面板列出 <code>BulletType = Unblockable / CantDeflect</code>、<code>AttackDirectionTag = Deflect.Direction.RM</code>、<code>HitStrength = Normal.Knockback.Light</code> 及唐刀物理斩击类型。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid" style="grid-template-columns:1fr;">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m5_montage_double_simpleexec_360.png" alt="UE 5.8 Montage 编辑器打开 AM_Hun_Double_SimpleExec_360，高亮选中 MeleeBullet 轨道第 2 段 PBZ Melee Bullet 区间通知（0.486-0.780s），右侧 Details 面板显示 Unblockable/CantDeflect、Deflect.Direction.LM、Normal.Middle 与 DoubleBlade 斩击类型">
+        </button>
+        <figcaption><strong>UE 编辑器 · <code>AM_Hun_Double_SimpleExec_360</code>（选中 <code>MeleeBullet</code> 轨道第 2 段区间通知，<code>0.486–0.780 s</code>）：</strong>右侧 <code>Details</code> 展开显示 <code>BulletType = Unblockable / CantDeflect</code>、<code>AttackDirectionTag = Deflect.Direction.LM</code>、<code>HitStrength = Normal.Middle</code> 与双刀物理斩击类型，与第 4 轨 <code>PBZ Endure Lv3</code> 同步覆盖整段清场旋风。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-simple-exec">
+      <summary>PBZCombatComponent.cpp (L356–515 &amp; L883–912) · 前后双探测球分类、招式路由与起手无敌回气</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZCombatComponent.cpp · L356–515 &amp; L883–912</div>
+      <pre><code class="language-cpp">// 1. 四局势分类规则（Single / Multi / FrontBack / 360）
+EPBZSimpleExecutionSituation UPBZCombatComponent::ClassifySimpleExecutionSituation(
+	int32 FrontEnemyCount, int32 BackEnemyCount)
+{
+	if (FrontEnemyCount &gt;= 2 &amp;&amp; BackEnemyCount &gt;= 1) return EPBZSimpleExecutionSituation::Surround360;
+	if (FrontEnemyCount &gt;= 1 &amp;&amp; BackEnemyCount &gt;= 1) return EPBZSimpleExecutionSituation::FrontBack;
+	if (FrontEnemyCount &gt;= 2)                        return EPBZSimpleExecutionSituation::Multi;
+	if (FrontEnemyCount &gt;= 1 || BackEnemyCount &gt;= 1) return EPBZSimpleExecutionSituation::Single;
+	return EPBZSimpleExecutionSituation::None;
+}
+
+// 2. 以主破防敌兵方向为正前，前后双球（+120cm / -150cm，半径均为 150cm）统计围攻敌数
+const FVector FrontCenter = HeroLoc + ForwardDir * SimpleExecutionForwardTraceDistCm;
+const FVector BackCenter  = HeroLoc - ForwardDir * SimpleExecutionBackwardTraceDistCm;
+int32 FrontCount = 1, BackCount = 0;
+for (TActorIterator&lt;APBZCharacterBase&gt; It(World); It; ++It)
+{
+	const APBZCharacterBase* Other = *It;
+	if (!IsValid(Other) || Other == OwnerChar || Other == BestBroken || Other-&gt;IsHidden()) continue;
+	if (!OwnerChar-&gt;IsHostileTo(Other) || Other-&gt;HasStateTag(PBZGameplayTags::CharacterState_Dead)) continue;
+	const float DotFwd = FVector::DotProduct((Other-&gt;GetActorLocation() - HeroLoc).GetSafeNormal2D(), ForwardDir);
+	if (DotFwd &gt;= -0.15f &amp;&amp; FVector::DistSquared2D(FrontCenter, Other-&gt;GetActorLocation()) &lt;= FrontRadSq)
+		++FrontCount;
+	else if (DotFwd &lt; -0.15f &amp;&amp; FVector::DistSquared2D(BackCenter, Other-&gt;GetActorLocation()) &lt;= BackRadSq)
+		++BackCount;
+}
+
+// 3. 激活 SimpleExecution 时自动授予无敌、回气 +30 并登记单次破防去重
+if (Spec.bIsSimpleExecution)
+{
+	OwnerChar-&gt;AddStateTag(PBZGameplayTags::Ability_Action_Hun_SimpleExecution);
+	if (Spec.bGrantInvulnerableDuringMove)
+		OwnerChar-&gt;AddStateTag(PBZGameplayTags::CharacterState_Combat_Invulnerable);
+	bActiveMoveGrantedSimpleExecTags = true;
+	if (Spec.ShachiRegenOnStart &gt; 0.0f)
+		if (UPBZAbilitySystemComponent* PBZASC = OwnerChar-&gt;GetPBZAbilitySystemComponent())
+			PBZASC-&gt;RestoreShachi(Spec.ShachiRegenOnStart);
+	if (PendingSimpleExecTarget.IsValid() &amp;&amp; GetWorld())
+		ConsumedSimpleExecBreakTargets.Add(PendingSimpleExecTarget.Get(), GetWorld()-&gt;GetTimeSeconds());
+}</code></pre>
+    </details>
+
+    <div class="callout" style="margin-top:26px;">
+      <b>小结：</b>写完 M5，从 M1 的 3C 操控、M2 双武器连招、M3 拼刀鬼步、M4 受击霸体与斜坡处决，到 M5 状态树 AI、进攻令牌、心理张力、群战相机、CommonUI 界面与 <code>SimpleExecution</code> 对群反打，整套核心战斗流程就全部串起来了。你可以回到 <a href="../">系列总览页</a> 按章节继续对照查看。
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ 图解教程系列 · M5（状态树 AI、进攻令牌导演、心理张力与对群清场）· UE 5.8</span>
+  <span style="display:flex;gap:18px;">
+    <a href="../m4/">← 上一篇：M4 受击、韧性与处决教程</a>
+    <a href="../">返回教程系列总览</a>
+  </span>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="章节与代码搜索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节、插件名、CVar、参数或 C++ 源码关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="../shared/tutorial.js"></script>
+<script>
+(() => {
+  const sim = document.getElementById('m5-sim');
+  if (!sim) return;
+
+  const state = {
+    mode: 'director',
+    defDim: 0,
+    dodgeDim: 0,
+    offDim: 0,
+    mistakes: 0,
+    vital: 'full',
+    pos: 'front',
+    weapon: 'Tang',
+    bhp: 'high',
+    front: 2,
+    back: 1,
+    lock: true,
+    threat: true,
+    token: true,
+  };
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const MISTAKE_STEPS = [1.0, 1.7, 2.3, 3.0];
+  const TIERS = [
+    { max: 15, name: 'Calm 从容', cd: 0.75, agg: 1.25, badge: 'teal' },
+    { max: 32, name: 'Steady 稳健', cd: 0.88, agg: 1.12, badge: 'teal' },
+    { max: 52, name: 'Neutral 均衡', cd: 1.00, agg: 1.00, badge: 'blue' },
+    { max: 70, name: 'Pressured 承压', cd: 1.15, agg: 0.90, badge: 'gold' },
+    { max: 86, name: 'Panic 紧迫', cd: 1.30, agg: 0.82, badge: 'accent' },
+    { max: 101, name: 'Overwhelmed 绝境', cd: 1.45, agg: 0.75, badge: 'accent' },
+  ];
+
+  const bidScore = (dist, dot) => 3.0 * (1.0 - clamp(dist / 1200.0, 0, 1)) + 1.0 * clamp((dot + 1.0) * 0.5, 0, 1);
+
+  const render = () => {
+    for (const b of sim.querySelectorAll('.m5sim-mode')) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+    document.getElementById('m5simDirectorControls').style.display = state.mode === 'director' ? 'grid' : 'none';
+    document.getElementById('m5simCrowdControls').style.display = state.mode === 'crowd' ? 'grid' : 'none';
+
+    for (const b of sim.querySelectorAll('.m5sim-vital')) b.setAttribute('aria-pressed', String(b.dataset.v === state.vital));
+    for (const b of sim.querySelectorAll('.m5sim-pos')) b.setAttribute('aria-pressed', String(b.dataset.p === state.pos));
+    for (const b of sim.querySelectorAll('.m5sim-wpn')) b.setAttribute('aria-pressed', String(b.dataset.w === state.weapon));
+    for (const b of sim.querySelectorAll('.m5sim-bhp')) b.setAttribute('aria-pressed', String(b.dataset.hp === state.bhp));
+    for (const b of sim.querySelectorAll('.m5sim-front')) b.setAttribute('aria-pressed', String(Number(b.dataset.f) === state.front));
+    for (const b of sim.querySelectorAll('.m5sim-back')) b.setAttribute('aria-pressed', String(Number(b.dataset.b) === state.back));
+    document.getElementById('m5simLock').setAttribute('aria-pressed', String(state.lock));
+    document.getElementById('m5simThreat').setAttribute('aria-pressed', String(state.threat));
+    document.getElementById('m5simToken').setAttribute('aria-pressed', String(state.token));
+
+    let outcome = '';
+    let explain = '';
+    let detail = '';
+    const pills = [];
+
+    if (state.mode === 'director') {
+      const vitalAdd = state.vital === 'low' ? { hp: 22.5, sh: 13.5 } : (state.vital === 'half' ? { hp: 12.5, sh: 7.5 } : { hp: 0, sh: 0 });
+      const score = clamp(40 + state.defDim + state.dodgeDim + state.offDim + vitalAdd.hp + vitalAdd.sh, 0, 100);
+      const tier = TIERS.find((t) => score < t.max) || TIERS[TIERS.length - 1];
+      const effCd = 3.0 * tier.cd;
+      const mult = state.mistakes > 0 ? MISTAKE_STEPS[clamp(state.mistakes - 1, 0, 3)] : 1.0;
+
+      const enemies = [
+        { name: '紫衣枪兵 A', dist: 220, dot: 1.0, eligible: state.pos !== 'breakA' },
+        { name: '关刀兵 B', dist: 380, dot: 0.45, eligible: true },
+        { name: '紫衣枪兵 C', dist: 340, dot: -0.75, eligible: true },
+      ].map((e) => ({ ...e, score: bidScore(e.dist, e.dot) }));
+      const winner = enemies.filter((e) => e.eligible).sort((a, b) => b.score - a.score)[0];
+
+      outcome = `${tier.name}（${score.toFixed(1)} 分）· ${winner.name} 以 ${winner.score.toFixed(2)} 分获主攻令牌`;
+      explain = state.pos === 'breakA'
+        ? `紫衣枪兵 A 触发 Stand.Break，导演监听到 GAS 标签后当帧收回令牌并移出本轮竞标；剩下两名敌兵按 3:1 距离/前向公式打分，由 ${winner.name} 接手唯一令牌（AI.Token.Holder），另一名敌兵留在 360–430 cm 外圈站位。`
+        : `三名敌兵都满足条件，导演按 3.0×距离分 + 1.0×相机前向分统一打分：${winner.name} 得分最高拿到唯一主攻令牌，另外两名敌兵分散站在 360–430 cm 外圈。当前处于 ${tier.name}，主攻交还令牌后的个人冷却调为 ${effCd.toFixed(2)} s，蓝红眼与连段招式的选招权重乘以 ${tier.agg.toFixed(2)}×。`;
+      detail = `Tension = 40 + Def(${state.defDim.toFixed(0)}) + Dodge(${state.dodgeDim.toFixed(0)}) + Off(${state.offDim.toFixed(0)}) + HP(${vitalAdd.hp.toFixed(1)}) + Shachi(${vitalAdd.sh.toFixed(1)}) = ${score.toFixed(1)} | 失误窗=${state.mistakes} (${mult.toFixed(1)}×) | 竞标: A=${enemies[0].eligible ? enemies[0].score.toFixed(2) : '收权'} B=${enemies[1].score.toFixed(2)} C=${enemies[2].score.toFixed(2)}`;
+      pills.push(
+        `<span class="badge ${tier.badge}">${tier.name}</span>`,
+        `<span class="badge gold">冷却 ${effCd.toFixed(2)}s (${tier.cd.toFixed(2)}×)</span>`,
+        `<span class="badge blue">侵略性 ${tier.agg.toFixed(2)}×</span>`,
+        `<span class="badge teal">主攻：${winner.name}</span>`
+      );
+    } else {
+      let sit = 'Single';
+      if (state.front >= 2 && state.back >= 1) sit = '360';
+      else if (state.front >= 1 && state.back >= 1) sit = 'FrontBack';
+      else if (state.front >= 2) sit = 'Multi';
+
+      let moveTag = '';
+      if (state.weapon === 'Tang') {
+        moveTag = sit === 'Single' && state.bhp === 'low'
+          ? 'Combat.Move.Tang.SimpleExec.SingleLowHP'
+          : `Combat.Move.Tang.SimpleExec.${sit}`;
+      } else {
+        moveTag = `Combat.Move.Double.SimpleExec.${sit}`;
+      }
+
+      const camList = [
+        { name: '枪兵 A', prio: state.lock ? 4 : 0, w: state.lock ? 2.2 : 1.0, dist: 160 },
+        { name: '关刀 B', prio: state.threat ? 2 : 0, w: state.threat ? 1.85 : 1.0, dist: 210 },
+        { name: '枪兵 C', prio: state.token ? 1 : 0, w: state.token ? 1.65 : 1.0, dist: 280 },
+      ].sort((a, b) => (b.prio - a.prio) || (a.dist - b.dist));
+
+      outcome = `${sit} 局势 → ${moveTag}`;
+      explain = `前方 150 cm 探测球计入 ${state.front} 敌，背后 150 cm 探测球计入 ${state.back} 敌，分类为 ${sit}${sit === 'Single' && state.weapon === 'Tang' && state.bhp === 'low' ? '（目标 ≤35% 残血触发唐刀专属 SingleLowHP 斩杀追击）' : ''}。起手自动授予全程无敌、3 级霸体与 +30 杀气回复，Combo 窗口按轻击可直接接 ${state.weapon === 'Tang' ? 'Combat.Move.Tang.AA' : 'Combat.Move.Double.AA'}。`;
+      detail = `群战相机 Top-4 排序：1. ${camList[0].name} (P=${camList[0].prio}, W=${camList[0].w.toFixed(2)}×) → 2. ${camList[1].name} (P=${camList[1].prio}, W=${camList[1].w.toFixed(2)}×) → 3. ${camList[2].name} (P=${camList[2].prio}, W=${camList[2].w.toFixed(2)}×)`;
+      pills.push(
+        `<span class="badge accent">局势 ${sit}</span>`,
+        `<span class="badge teal">全程无敌 + Lv.3 霸体</span>`,
+        `<span class="badge gold">起手 +30 杀气</span>`,
+        `<span class="badge blue">相机首焦：${camList[0].name}</span>`
+      );
+    }
+
+    document.getElementById('m5simOutcome').textContent = outcome;
+    document.getElementById('m5simExplain').textContent = explain;
+    document.getElementById('m5simDetail').textContent = detail;
+    document.getElementById('m5simPills').innerHTML = pills.join('');
+  };
+
+  for (const b of sim.querySelectorAll('.m5sim-mode')) b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); });
+  for (const b of sim.querySelectorAll('.m5sim-ev')) b.addEventListener('click', () => {
+    const ev = b.dataset.ev;
+    if (ev === 'Reset') { state.defDim = 0; state.dodgeDim = 0; state.offDim = 0; state.mistakes = 0; render(); return; }
+    if (ev === 'NoResponseHit' || ev === 'GuardBreak') {
+      state.mistakes = Math.min(4, state.mistakes + 1);
+      const s = MISTAKE_STEPS[clamp(state.mistakes - 1, 0, 3)];
+      state.defDim = clamp(state.defDim + (ev === 'GuardBreak' ? 40 : 30) * s, -60, 60);
+    } else if (ev === 'PerfectDeflect') {
+      state.defDim = clamp(state.defDim - 12, -60, 60);
+    } else if (ev === 'PerfectDodge') {
+      state.dodgeDim = clamp(state.dodgeDim - 8, -60, 60);
+    } else if (ev === 'HeavyHit') {
+      state.offDim = clamp(state.offDim - 15, -60, 0);
+    } else if (ev === 'BreakCaused') {
+      state.offDim = clamp(state.offDim - 10, -60, 0);
+    }
+    render();
+  });
+  for (const b of sim.querySelectorAll('.m5sim-vital')) b.addEventListener('click', () => { state.vital = b.dataset.v; render(); });
+  for (const b of sim.querySelectorAll('.m5sim-pos')) b.addEventListener('click', () => { state.pos = b.dataset.p; render(); });
+  for (const b of sim.querySelectorAll('.m5sim-wpn')) b.addEventListener('click', () => { state.weapon = b.dataset.w; render(); });
+  for (const b of sim.querySelectorAll('.m5sim-bhp')) b.addEventListener('click', () => { state.bhp = b.dataset.hp; render(); });
+  for (const b of sim.querySelectorAll('.m5sim-front')) b.addEventListener('click', () => { state.front = Number(b.dataset.f); render(); });
+  for (const b of sim.querySelectorAll('.m5sim-back')) b.addEventListener('click', () => { state.back = Number(b.dataset.b); render(); });
+  document.getElementById('m5simLock').addEventListener('click', () => { state.lock = !state.lock; render(); });
+  document.getElementById('m5simThreat').addEventListener('click', () => { state.threat = !state.threat; render(); });
+  document.getElementById('m5simToken').addEventListener('click', () => { state.token = !state.token; render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -69,13 +69,13 @@ codepbz-tutorial/
 - **M1 运动匹配轨迹**：开启 `pbz.DrawTrajectoryDebug 1` 与 `a.AnimNode.PoseHistory.DebugDrawTrajectory 1`，清晰展示历史轨迹（青色）、未来预测轨迹与朝向箭头（金/黄色）。
 - **M1 边缘防坠落与软碰撞**：开启 `pbz.DrawLedgeDebug 1` 与 `pbz.DrawSoftCollisionDebug 1`，清晰展示 3 射线悬崖探测扇面、悬崖法线、速度钳制切向矢量，以及 `pelvis / spine_03` 双球体软碰撞排斥矢量。
 - **M1 索敌与相机求解**：开启 `pbz.DrawTargetingCameraDebug 1`，清晰展示 5 曲线软锁候选射线、硬锁目标圈、`130×90 cm` 地面投影 `LazyYaw` 椭圆死区及群战威胁重心连线。
-- **M2+ 依此类推**：如 M2 子帧插值攻击判定须开启 `pbz.DrawMeleeSweeps 1`、M3 预判式拼刀须开启拼刀判定框绘制等。
+- **M2+ 依此类推**：如 M2 子帧插值攻击判定须开启 `pbz.DrawMeleeSweeps 1`、M3 预判式拼刀须开启 `pbz.DrawDeflectDebug 1`、M4 霸体与斜坡处决须开启 `pbz.DrawHitReactDebug 1` / `pbz.DrawExecutionDebug 1`、M5 群战导演与对群清场须开启 `pbz.DrawAIDirectorDebug 1`、`pbz.DrawTargetingCameraDebug 1`（含非锁定群战重心与威胁权重连线）及 `pbz.DrawSimpleExecDebug 1`。
 
 ### 3.3 媒体编码与体积预算
 
 - **网页视频**使用 H.264 MP4（`libx264 -profile:v high -pix_fmt yuv420p -crf 23 -movflags +faststart`），分辨率为 `1280×720`，帧率为 `30fps`。单个文件目标 **1.5–5 MB**，不得超过 10 MB。每段视频配 `poster` 封面图、多档慢放控件（`0.25×` / `0.5×` / `1×`）和关键时刻跳转按钮。
-- **M1–M3** 保留无声视频（`-an`）。**M4 的五段演示**保留实机音效和角色声音，使用 AAC 48 kHz 双声道，不加配乐或解说。视频默认开启声音，由读者手动播放，可随时静音或取消静音。播放另一段时，前一段自动暂停。
-- **重新录制 M4 网页视频**时，在 CodePBZ 工程仓库根目录执行 `python Tools/build_m4_tutorial_video.py --stage web --engine "F:/Epic Games/UE_5.8"`，将引擎路径替换为本机安装目录。
+- **M1–M3** 保留无声视频（`-an`）。**M4 与 M5 的五段演示**保留实机音效和角色声音，使用 AAC 48 kHz 双声道，不加配乐或解说。视频默认开启声音，由读者手动播放，可随时静音或取消静音。播放另一段时，前一段自动暂停。
+- **重新录制 M4 / M5 网页视频**时，在 CodePBZ 工程仓库根目录分别执行 `python Tools/build_m4_tutorial_video.py --stage web --engine "F:/Epic Games/UE_5.8"` 或 `python Tools/capture_m5_tutorial_web.py --engine "F:/Epic Games/UE_5.8"`，将引擎路径替换为本机安装目录。
 - **截图**：UE 5.8 编辑器窗口实拍截图（`PNG` 或高质量 `JPG`），禁止用示意图替代真实的 UE 配置/编辑器面板截图；每张截图均须绑定 `.photo` 点击全尺寸放大灯箱。
 - **动画通知截图**须在动画编辑器的时间轴上选中正文讲解的动画通知（`AnimNotify`）或区间状态通知（`AnimNotifyState`）。同一张图中要能看到高亮的通知、所在轨道，以及右侧 `Details`（细节）面板展开的关键参数和实际取值。可按分类过滤，避免搜索条件隐藏相关字段。同轨有多段同名通知时，图注须指明选中的是哪一段。
 
