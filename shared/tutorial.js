@@ -1,7 +1,49 @@
 (() => {
   const byId = (id) => document.getElementById(id);
+  const IS_EN = /^en(?:$|[-_])/i.test((document.documentElement.lang || '').trim());
+  const T = IS_EN
+    ? {
+        fitWindow: 'Fit to Window',
+        actualSize: 'Actual Size',
+        screenshotPreview: 'Image Preview',
+        play: 'Play',
+        pause: 'Pause',
+        replay: 'Replay',
+        mute: 'Mute',
+        unmute: 'Unmute',
+        fullscreen: 'Fullscreen',
+        exitFullscreen: 'Exit Fullscreen',
+        switchView: 'Compare Views',
+        copyCode: 'Copy',
+        copiedCode: 'Copied',
+        copyFailed: 'Failed',
+        copyCodeAria: 'Copy code snippet',
+        matchCount: (n) => `${n} ${n === 1 ? 'match' : 'matches'}`,
+        noMatches: 'No matches found. Try a shorter keyword.',
+        sectionCount: (n) => `${n} ${n === 1 ? 'section' : 'sections'} indexed`,
+      }
+    : {
+        fitWindow: '适合窗口',
+        actualSize: '原图大小',
+        screenshotPreview: '截图预览',
+        play: '播放',
+        pause: '暂停',
+        replay: '重播',
+        mute: '静音',
+        unmute: '取消静音',
+        fullscreen: '全屏',
+        exitFullscreen: '退出全屏',
+        switchView: '切换对比',
+        copyCode: '复制',
+        copiedCode: '已复制',
+        copyFailed: '复制失败',
+        copyCodeAria: '复制代码片段',
+        matchCount: (n) => `${n} 项匹配`,
+        noMatches: '未找到匹配内容，可尝试更短关键词。',
+        sectionCount: (n) => `共 ${n} 个章节索引`,
+      };
 
-  // 0. Zero-dependency offline syntax highlighter (C++ & PowerShell/Shell)
+  // 0. Zero-dependency offline syntax highlighter (C++ & PowerShell/Shell) & copy button
   const escHtml = (s) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -56,12 +98,62 @@
       return e;
     });
 
+  const copyText = async (text) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('execCommand copy failed');
+  };
+
   for (const code of document.querySelectorAll('details.source pre code, pre code[class*="language-"]')) {
     if (code.dataset.highlighted) continue;
     const raw = code.textContent || '';
     const isShell = /language-(ps1|powershell|bash|sh|shell)\b/.test(code.className) || !!code.closest('details.shell');
     code.innerHTML = isShell ? highlightShell(raw) : highlightCpp(raw);
     code.dataset.highlighted = '1';
+
+    const pre = code.parentElement;
+    if (pre && pre.tagName === 'PRE' && !pre.parentElement?.classList.contains('code-wrap')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.append(pre);
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'code-copy';
+      copyBtn.textContent = T.copyCode;
+      copyBtn.setAttribute('aria-label', T.copyCodeAria);
+      let resetTimer = 0;
+      copyBtn.addEventListener('click', () => {
+        clearTimeout(resetTimer);
+        copyText(code.textContent || '')
+          .then(() => {
+            copyBtn.textContent = T.copiedCode;
+            copyBtn.classList.add('copied');
+          })
+          .catch(() => {
+            copyBtn.textContent = T.copyFailed;
+            copyBtn.classList.remove('copied');
+          })
+          .finally(() => {
+            resetTimer = window.setTimeout(() => {
+              copyBtn.textContent = T.copyCode;
+              copyBtn.classList.remove('copied');
+            }, 1800);
+          });
+      });
+      wrap.append(copyBtn);
+    }
   }
 
   // 1. Lightbox viewer for all .photo buttons
@@ -76,7 +168,7 @@
 
     const resizePhoto = (full) => {
       viewer.classList.toggle('full', full);
-      if (zoomBtn) zoomBtn.textContent = full ? '适合窗口' : '原图大小';
+      if (zoomBtn) zoomBtn.textContent = full ? T.fitWindow : T.actualSize;
       if (full) {
         const barH = viewer.querySelector('.dbar')?.offsetHeight || 48;
         viewer.scrollTo(
@@ -96,7 +188,7 @@
         holder.replaceChildren(bigPic);
         bigPic.src = img.currentSrc || img.src;
         bigPic.alt = img.alt;
-        if (picName) picName.textContent = img.alt || '截图预览';
+        if (picName) picName.textContent = img.alt || T.screenshotPreview;
         resizePhoto(false);
         viewer.showModal();
         if (dismissBtn) dismissBtn.focus();
@@ -168,7 +260,7 @@
       const active = !clip.paused && !clip.ended;
       if (active) rafId = requestAnimationFrame(syncClock);
       if (playBtn) {
-        playBtn.textContent = active ? '暂停' : clip.ended ? '重播' : '播放';
+        playBtn.textContent = active ? T.pause : clip.ended ? T.replay : T.play;
         playBtn.setAttribute('aria-pressed', String(active));
       }
       reflectTime();
@@ -188,7 +280,7 @@
 
     if (muteBtn) {
       const syncMute = () => {
-        muteBtn.textContent = clip.muted ? '取消静音' : '静音';
+        muteBtn.textContent = clip.muted ? T.unmute : T.mute;
         muteBtn.setAttribute('aria-pressed', String(clip.muted));
       };
       muteBtn.addEventListener('click', () => { clip.muted = !clip.muted; });
@@ -238,12 +330,16 @@
         else if (document.fullscreenEnabled) stage.requestFullscreen().catch(() => {});
         else if (clip.webkitEnterFullscreen) clip.webkitEnterFullscreen();
       });
+      document.addEventListener('fullscreenchange', () => {
+        fullBtn.textContent = document.fullscreenElement === stage ? T.exitFullscreen : T.fullscreen;
+      });
     }
 
     for (const ev of ['loadedmetadata', 'timeupdate', 'seeked', 'play', 'pause', 'ended']) {
       clip.addEventListener(ev, updatePlayer);
     }
     clip.controls = false;
+    if (playBtn) playBtn.textContent = T.play;
     reflectTime();
   }
 
@@ -255,7 +351,7 @@
     bar.className = 'frame-switch';
     bar.setAttribute('role', 'group');
     const title = document.createElement('span');
-    title.textContent = series.getAttribute('aria-label') || '切换对比';
+    title.textContent = series.getAttribute('aria-label') || T.switchView;
     bar.append(title);
 
     const buttons = panels.map((panel, i) => {
@@ -296,7 +392,15 @@
           const isSrc = node.matches('details.source');
           const dest = isMain ? sec.id : (node.id || sec.id);
           const title = compact(isSrc ? (node.querySelector('summary')?.textContent || '') : node.textContent);
-          const entry = { title, n: numBadge, dest, main: isMain, source: isSrc, body: [] };
+          const entry = {
+            title,
+            n: numBadge,
+            dest,
+            main: isMain,
+            source: isSrc,
+            shell: isSrc && node.classList.contains('shell'),
+            body: [],
+          };
           if (isSrc) {
             entry.body.push(compact(node.textContent));
           } else {
@@ -321,19 +425,29 @@
             .sort((a, b) => Number(b.title.toLowerCase().includes(q)) - Number(a.title.toLowerCase().includes(q)))
         : entries.filter((e) => !e.source);
       results.replaceChildren();
-      if (matches) matches.textContent = q ? (list.length ? `${list.length} 项匹配` : '未找到匹配内容，可尝试更短关键词。') : `共 ${list.length} 个章节索引`;
+      if (matches) {
+        matches.textContent = q
+          ? (list.length ? T.matchCount(list.length) : T.noMatches)
+          : T.sectionCount(list.length);
+      }
+      const snippetLead = IS_EN ? 36 : 24;
+      const snippetLen = IS_EN ? 140 : 104;
       for (const e of list) {
         const a = document.createElement('a');
         a.href = '#' + e.dest;
         a.className = e.main ? 'major' : 'minor';
         const titleEl = document.createElement('span');
-        titleEl.textContent = (e.n ? e.n + ' · ' : '') + (e.source ? '[C++] ' : '') + e.title;
+        const srcTag = e.source ? (e.shell ? '[PS1] ' : '[C++] ') : '';
+        titleEl.textContent = (e.n ? e.n + ' · ' : '') + srcTag + e.title;
         a.append(titleEl);
         if (q && e.copy) {
           const pos = e.copy.toLowerCase().indexOf(terms[0]);
-          const from = Math.max(0, pos - 24);
+          const from = Math.max(0, pos - snippetLead);
           const small = document.createElement('small');
-          small.textContent = (from ? '…' : '') + e.copy.slice(from, from + 104) + (from + 104 < e.copy.length ? '…' : '');
+          small.textContent =
+            (from ? '…' : '') +
+            e.copy.slice(from, from + snippetLen) +
+            (from + snippetLen < e.copy.length ? '…' : '');
           a.append(small);
         }
         a.addEventListener('click', (ev) => {

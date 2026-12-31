@@ -1,0 +1,1863 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>M6 图解教程 · CodePBZ 双快捷栏喝药、影之武装与两列战斗 HUD（UE 5.8）</title>
+<link rel="stylesheet" href="../shared/tutorial.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../" title="返回系列总览">
+      <span class="brand-badge">M6</span>
+      CodePBZ 图解教程
+      <span class="sub">喝药与影之武装</span>
+    </a>
+    <nav class="top-nav" aria-label="章节导航">
+      <a href="#overview">导读</a>
+      <a href="#sec-medicine">01 喝药</a>
+      <a href="#sec-deck">02 双槽</a>
+      <a href="#sec-axe">03 巨凶斧</a>
+      <a href="#sec-quantao">04 铁拳套</a>
+      <a href="#sec-hud-vfx">05 HUD</a>
+      <a href="#m6-sim">06 模拟器</a>
+    </nav>
+    <div class="nav-tools">
+      <button type="button" class="pill-btn" id="catalogOpen">目录</button>
+      <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ==================== 导读 Hero ==================== -->
+  <div class="intro" id="overview">
+    <div>
+      <div class="eyebrow">MILESTONE 6 · UE 5.8 双快捷栏喝药、影之武装与战斗 HUD</div>
+      <h1>一边跑动喝药，一边切换巨凶斧与铁狂拳套：<em>CodePBZ M6</em> 图解教程</h1>
+      <p class="lead">
+        前五篇已经把移动 3C、双武器连招、拼刀鬼步、受击处决和群战状态树 AI 接在一起。到了 M6，战斗循环需要解决两个很现实的问题：<strong>如何在高速攻防里边走位边喝药（甚至在受击硬直里翻滚脱身喝药）而不打断节奏？以及如何在常规唐刀/双刀之外，接入一套不与格挡抢杀气的重型副武系统——影之武装（<code>ShaqiWeapon</code>）？</strong>
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        这篇教程按模块拆解 M6 的核心实现：双快捷栏药品状态机、站立与移动双遮罩动态切换、<code>SpiritShadow</code>（暗源）独立资源与战中双槽锁定、巨凶斧 <code>0.4×</code> 变速蓄力与蓝/红手部升档闪光、铁狂拳套左右臂双挂接与 <code>Lv0/Lv1/Lv2</code> 互斥拳风及 <code>360° GuardPoint</code> 招架返暗源，最后讲清两列战斗 HUD 分区、破防交互提示与开局资源预热的取舍。
+      </p>
+      <p class="lead" style="margin-top:10px;">
+        文中配有 <strong>8 张 UE 5.8 编辑器实拍</strong>、<strong>5 段保留实机同步音效的 720p 演示视频</strong>、<strong>11 张实战关键帧定格</strong>、<strong>7 幅离线 SVG 机制图</strong>、<strong>三模式交互模拟器</strong>以及可折叠对照的 C++ 代码片段。
+      </p>
+      <div class="hero-meta">
+        <span class="chip accent">R / T 双槽喝药 · 站立/移动双遮罩 · 受击 0.2411s 翻滚喝药</span>
+        <span class="chip blue">SpiritShadow 独立弹药 · 战中双槽 [巨凶斧, 铁狂拳套]</span>
+        <span class="chip teal">变速蓄力 · 互斥拳风与 360° 招架 · 两列战斗 HUD 与开局预热</span>
+      </div>
+      <div class="cfg-index">
+        <b>直达重点：</b>
+        <a href="#demo-potion-layered">走动单手喝药</a>
+        <a href="#demo-inhit-top">受击翻滚喝药与上槽药</a>
+        <a href="#demo-axe-exec">巨凶斧变速蓄力与处决</a>
+        <a href="#demo-quantao-combo">双槽切武与拳套三态蓄力</a>
+        <a href="#demo-quantao-gp">360° 招架反击与空弹反馈</a>
+        <a href="#m6-sim">M6 三模式机制模拟器</a>
+      </div>
+    </div>
+    <div>
+      <figure class="ue" style="margin:0;">
+        <button type="button" class="photo">
+          <img src="media/M6_Shot_Cover.png" alt="CodePBZ M6 实机封面：主角在 CombatRoom 施展巨凶斧蓄力重劈，右下为两列战斗 HUD（Col 1 主武与 Q 充能、Col 2 影之武装与暗源液面球），左下为 R/T 双药快捷栏">
+        </button>
+        <figcaption><code>/Game/Maps/CombatRoom</code> M6 实机封面（关闭调试面板，展示左下 <code>R</code>/<code>T</code> 双药快捷栏与右下两列主武/影之武装界面）。</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <details style="margin:18px 0 6px;">
+    <summary>常用缩写与术语速查（首次阅读可展开对照）</summary>
+    <div class="data-table" style="margin-top:12px;">
+      <table>
+        <thead><tr><th>缩写 / 术语</th><th>英文全称</th><th>中文含义与在 M6 中的职责</th></tr></thead>
+        <tbody>
+          <tr><td><strong>GAS / ASC / GEC</strong></td><td>Gameplay Ability System / Component / ExecutionCalculation</td><td>虚幻官方技能系统与自定义 C++ 结算器，托管血量、杀气、暗源属性，以及药葫芦低血追疗和沸酒散持防抑制</td></tr>
+          <tr><td><strong>SpiritShadow / Shachi</strong></td><td>SpiritShadow (Phantom Ammo) / Shachi (Posture)</td><td>影之武装专属资源<strong>暗源</strong>（默认上限 <code>4</code>、天赋扩展至 <code>6</code>）与常规格挡/架势资源<strong>杀气</strong>（上限 <code>400</code>），各自独立结算</td></tr>
+          <tr><td><strong>BlendMask / UpperBody</strong></td><td>Skeleton Blend Mask / Skeletal Mesh Sampling Region</td><td>移动喝药用 <code>LeftArmOverride</code> 遮罩叠加左臂与脊柱，保持下肢奔跑；药效粒子绑定角色 <code>UpperBody</code> 骨骼区域（排除头部），随角色躯干与前臂运动</td></tr>
+          <tr><td><strong>PerfectTime / FistFocus</strong></td><td>Gauntlet Perfect Release Window / Cross-Combo Focus Buff</td><td>铁狂拳套在 A/AA/AAA 三段各自开放的完美松手白闪窗（<code>Lv2</code>），以及跨招持续、叠满后免除下一记起手暗源消耗的<strong>拳意</strong>增益</td></tr>
+          <tr><td><strong>GuardPoint (GP)</strong></td><td>360° Armored Parry-Counter Stance</td><td>铁狂拳套专属 360° 防反架势：窗口内受击直接切入无敌反击、打出反击重拳并返还 <code>+1</code> 暗源</td></tr>
+          <tr><td><strong>Prewarm Subsystem</strong></td><td><code>UPBZM6PrewarmSubsystem</code></td><td>在关卡进入可操作状态时分帧加载并预热武器网格、材质着色器与粒子系统，避免首次出招时因现场编译卡顿或特效晚出</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- ==================== 00 全局架构 ==================== -->
+  <section id="sec-arch">
+    <div class="num"><span>00</span> 全局架构与模块分工</div>
+    <h2>把喝药、副武资源、蓄力手感与战斗 HUD 放进同一套协作管线</h2>
+    <p>
+      开始拆解细节前，先看清楚 M6 四个核心子系统是怎么解耦的：输入路由只管把按键分流到对应 GAS 技能；属性集把杀气和暗源拆成两条独立账本；装备组件靠引用计数栈管理主副武显隐，避免不同技能互踩；UI 与粒子预热则完全作为下游观测者和加载器存在，不侵入战斗判定逻辑。
+    </p>
+
+    <div class="card-grid cols-4" style="margin:16px 0 20px;">
+      <div class="card compact">
+        <small class="tag">01 · MEDICINE</small>
+        <h4>双槽喝药与双遮罩</h4>
+        <p><code>R</code>/<code>T</code> 槽分管续航与功能药；站立 <code>IdleOverride</code> 与移动 <code>LeftArmOverride</code> 动态切换，受击硬直内可翻滚提前回血。</p>
+      </div>
+      <div class="card compact">
+        <small class="tag">02 · DUAL RESOURCE</small>
+        <h4>暗源分账与双槽锁定</h4>
+        <p>影之武装改耗 <code>SpiritShadow</code>（<code>4→6</code>），不与格挡抢杀气；进战锁定 <code>[巨凶斧, 铁狂拳套]</code>，按 <code>2</code> 触发 <code>0.25 s</code> 切武弧。</p>
+      </div>
+      <div class="card compact">
+        <small class="tag">03 · CHARGE &amp; PARRY</small>
+        <h4>重斧变速与拳套防反</h4>
+        <p>巨凶斧走 <code>0.4×</code> 变速蓄力与右手蓝/红升档闪光；铁狂拳套区分 <code>Lv0</code> 近战与 <code>Lv1/Lv2</code> 互斥拳风，配 360° 招架返暗源。</p>
+      </div>
+      <div class="card compact">
+        <small class="tag">04 · HUD &amp; PREWARM</small>
+        <h4>两列 HUD 与开局预热</h4>
+        <p>右下两列清晰区分主武 <code>Q</code> 绝技冷却与副武液面球；破防按优先级弹 <code>QTE-E</code> / <code>QTE-Ctrl-L</code>；开局分帧预热消除首帧卡顿。</p>
+      </div>
+    </div>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 1 · CodePBZ M6 核心机制与子系统协作全景</span>
+        <small>双槽喝药 R/T · 战中双槽 [巨凶斧, 铁狂拳套] · 杀气/暗源分账 · 两列 HUD 与开局预热</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 400" role="img" aria-label="CodePBZ M6 喝药与影之武装全局架构图：输入路由、GAS 双资源技能、分层融合与双臂挂接、特效与两列战斗 HUD">
+  <defs>
+    <marker id="arr-s0-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s0-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+    <marker id="arr-s0-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+    </marker>
+    <marker id="arr-s0-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+    </marker>
+  </defs>
+
+  <!-- Column 1: Input Routing & Combat Lock -->
+  <rect x="14" y="16" width="212" height="254" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+  <text x="120" y="38" text-anchor="middle" font-size="12" font-weight="700" fill="#2049b8">① 增强输入与战中路由</text>
+
+  <rect x="26" y="52" width="188" height="94" rx="7" fill="#fff" stroke="#b9ccef"/>
+  <text x="120" y="72" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">双快捷栏喝药输入</text>
+  <text x="120" y="90" text-anchor="middle" font-size="9.2" fill="#2049b8">R 下槽：药葫芦（比例回血）</text>
+  <text x="120" y="107" text-anchor="middle" font-size="9.0" fill="#4f607a">T 上槽：悲鸣 / 沸酒散 / 不尽水</text>
+  <text x="120" y="124" text-anchor="middle" font-size="9.0" fill="#056b5c">跑动与闪避可叠层 · 受击可后滚</text>
+  <text x="120" y="139" text-anchor="middle" font-size="8.8" fill="#4f607a">手柄 DPad_Down / DPad_Up</text>
+
+  <rect x="26" y="156" width="188" height="102" rx="7" fill="#fff" stroke="#b9ccef"/>
+  <text x="120" y="176" text-anchor="middle" font-size="10.6" font-weight="700" fill="#142747">影之武装双槽与切武</text>
+  <text x="120" y="194" text-anchor="middle" font-size="9.2" fill="#b82925">LCtrl / RT：点按 · 蓄力 · 招架</text>
+  <text x="120" y="211" text-anchor="middle" font-size="9.2" fill="#8d490b">2 键 / DPad_R：0.25s 切武弧</text>
+  <text x="120" y="228" text-anchor="middle" font-size="9.0" fill="#4f607a">InCombat 锁 [巨凶斧, 铁狂拳套]</text>
+  <text x="120" y="246" text-anchor="middle" font-size="9.0" fill="#056b5c">目标破防时优先路由 0 耗处决</text>
+
+  <line x1="226" y1="99" x2="248" y2="99" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s0-t)"/>
+  <line x1="226" y1="207" x2="248" y2="207" stroke="#b82925" stroke-width="2" marker-end="url(#arr-s0-r)"/>
+
+  <!-- Column 2: GAS Abilities & Dual Resource -->
+  <rect x="250" y="16" width="230" height="254" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="365" y="38" text-anchor="middle" font-size="12" font-weight="700" fill="#056b5c">② GAS 技能与双资源隔离</text>
+
+  <rect x="262" y="52" width="206" height="94" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="365" y="72" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">UPBZMedicineComponent</text>
+  <text x="365" y="90" text-anchor="middle" font-size="9.2" fill="#056b5c">常态 0.7372s / 受击后滚 0.2411s</text>
+  <text x="365" y="107" text-anchor="middle" font-size="9.1" fill="#4f607a">Lv0–Lv6 曲线 · ≤20% 濒死加疗</text>
+  <text x="365" y="124" text-anchor="middle" font-size="9.0" fill="#8d490b">沸酒散持防停回气 · 不尽水杀敌补瓶</text>
+  <text x="365" y="139" text-anchor="middle" font-size="8.8" fill="#4f607a">前摇打断 0 扣次 · 空瓶摇晃提示</text>
+
+  <rect x="262" y="156" width="206" height="102" rx="7" fill="#fff" stroke="#ecc5c3"/>
+  <text x="365" y="176" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">UPBZShaqiWeaponComponent</text>
+  <text x="365" y="194" text-anchor="middle" font-size="9.1" fill="#b82925">ShaChi (400) 与 SpiritShadow (4→6)</text>
+  <text x="365" y="211" text-anchor="middle" font-size="9.1" fill="#4f607a">巨凶斧：0.4× 变速蓄力 + 冲刺变招</text>
+  <text x="365" y="228" text-anchor="middle" font-size="9.1" fill="#5236b8">铁狂拳套：三阶蓄力 + 360° 招架</text>
+  <text x="365" y="246" text-anchor="middle" font-size="9.0" fill="#056b5c">招架防反与破防处决返 +1 暗源</text>
+
+  <line x1="480" y1="99" x2="502" y2="99" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-s0-b)"/>
+  <line x1="480" y1="207" x2="502" y2="207" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s0-g)"/>
+
+  <!-- Column 3: Layered Anim & Dual Mesh -->
+  <rect x="504" y="16" width="218" height="254" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="613" y="38" text-anchor="middle" font-size="12" font-weight="700" fill="#8d490b">③ 分层融合与双臂挂接</text>
+
+  <rect x="516" y="52" width="194" height="94" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="613" y="72" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747">上身骨骼分层叠加</text>
+  <text x="613" y="90" text-anchor="middle" font-size="9.2" fill="#8d490b">DefaultSlot → UpperBodySlot</text>
+  <text x="613" y="107" text-anchor="middle" font-size="9.1" fill="#4f607a">站立：IdleOverride 全上身覆盖</text>
+  <text x="613" y="124" text-anchor="middle" font-size="9.0" fill="#056b5c">移动：LeftArmOverride 左臂融合</text>
+  <text x="613" y="139" text-anchor="middle" font-size="8.8" fill="#4f607a">保留下肢步法与右手主刀状态</text>
+
+  <rect x="516" y="156" width="194" height="102" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="613" y="176" text-anchor="middle" font-size="10.4" font-weight="700" fill="#142747" class="mono">UPBZEquipmentComponent</text>
+  <text x="613" y="194" text-anchor="middle" font-size="9.1" fill="#4f607a">Active + Secondary 双槽挂接</text>
+  <text x="613" y="211" text-anchor="middle" font-size="9.0" fill="#5236b8">QuanTao_L/R 双臂对称 (R Yaw180°)</text>
+  <text x="613" y="228" text-anchor="middle" font-size="9.0" fill="#b82925">OffHandHide / MainDissolve 栈</text>
+  <text x="613" y="246" text-anchor="middle" font-size="9.0" fill="#056b5c">施放溶解主刀 · 收招中断必还原</text>
+
+  <line x1="722" y1="143" x2="744" y2="143" stroke="#b82925" stroke-width="2" marker-end="url(#arr-s0-r)"/>
+
+  <!-- Column 4: Combat VFX & Two-Column HUD -->
+  <rect x="746" y="16" width="200" height="254" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <text x="846" y="38" text-anchor="middle" font-size="12" font-weight="700" fill="#b82925">④ 战斗特效与两列 HUD</text>
+
+  <rect x="758" y="52" width="176" height="94" rx="7" fill="#fff" stroke="#ecc5c3"/>
+  <text x="846" y="72" text-anchor="middle" font-size="10.3" font-weight="700" fill="#142747">Niagara 骨骼采样与特效</text>
+  <text x="846" y="90" text-anchor="middle" font-size="9.0" fill="#b82925">UpperBody 体表水墨粒子采样</text>
+  <text x="846" y="107" text-anchor="middle" font-size="9.0" fill="#4f607a">巨凶斧蓝/红闪与 R=500 震地</text>
+  <text x="846" y="124" text-anchor="middle" font-size="9.0" fill="#056b5c">拳套互斥风压 / 1500cm 拳风</text>
+  <text x="846" y="139" text-anchor="middle" font-size="8.8" fill="#8d490b">粒子生命周期随招式即时回收</text>
+
+  <rect x="758" y="156" width="176" height="102" rx="7" fill="#fff" stroke="#b9ccef"/>
+  <text x="846" y="176" text-anchor="middle" font-size="10.3" font-weight="700" fill="#142747">右侧两列战斗 HUD</text>
+  <text x="846" y="194" text-anchor="middle" font-size="9.0" fill="#2049b8">Col 1：主武 + Q 发光 + cd2 条</text>
+  <text x="846" y="211" text-anchor="middle" font-size="9.0" fill="#056b5c">Col 2：-45° 武装 + 液面暗源球</text>
+  <text x="846" y="228" text-anchor="middle" font-size="9.0" fill="#8d490b">暗源归零叠加 T_Forbidden 禁态</text>
+  <text x="846" y="246" text-anchor="middle" font-size="8.9" fill="#b82925">QTE-E 裸标 / QTE-Ctrl-L 柔影</text>
+
+  <!-- Bottom Shared Layer: Runtime Support & Data Assets -->
+  <rect x="14" y="286" width="932" height="98" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+  <text x="480" y="309" text-anchor="middle" font-size="11.2" font-weight="700" fill="#142747">运行时支撑子系统与数据驱动配置资产</text>
+
+  <rect x="28" y="322" width="218" height="48" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="137" y="341" text-anchor="middle" font-size="9.8" font-weight="700" fill="#2049b8" class="mono">UPBZM6PrewarmSubsystem</text>
+  <text x="137" y="358" text-anchor="middle" font-size="8.9" fill="#4f607a">开局一次性预热粒子与材质管线</text>
+
+  <rect x="258" y="322" width="218" height="48" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="367" y="341" text-anchor="middle" font-size="9.8" font-weight="700" fill="#056b5c" class="mono">UPBZCombatAttributeSet</text>
+  <text x="367" y="358" text-anchor="middle" font-size="8.9" fill="#4f607a">SetByCaller 曲线结算与状态门控</text>
+
+  <rect x="488" y="322" width="218" height="48" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="597" y="341" text-anchor="middle" font-size="9.8" font-weight="700" fill="#8d490b" class="mono">DA_PBZ_MedicineCatalog</text>
+  <text x="597" y="358" text-anchor="middle" font-size="8.9" fill="#4f607a">四类药品 Lv0–Lv6 曲线与动作表</text>
+
+  <rect x="718" y="322" width="214" height="48" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="825" y="341" text-anchor="middle" font-size="9.8" font-weight="700" fill="#b82925" class="mono">DA_PBZ_ShaqiWeaponCatalog</text>
+  <text x="825" y="358" text-anchor="middle" font-size="8.9" fill="#4f607a">双臂挂点、蓄力曲线与处决规格表</text>
+</svg>
+      </div>
+    </div>
+  </section>
+  <!-- ==================== 01 双槽喝药与分层动画 ==================== -->
+  <section id="sec-medicine">
+    <div class="num"><span>01</span> 双快捷栏喝药、上身遮罩融合与受击翻滚饮药</div>
+    <h2>移动中喝药既不能打断跑动，又要抬瓶自然：动画图与 GAS 怎么配合？</h2>
+    <p>
+      高速动作游戏里，喝药如果强制锁死脚步，玩家就会被迫频繁拉远拖节奏；反过来如果受击硬直完全不能喝药，容错又会断崖式下跌。M6 用两条独立的 GAS 技能把这两种场景拆开处理：常态站立/走动/闪避走上身叠加技能 <code>Ability.UpperBody.Hun.UseItem</code>，在蒙太奇 <strong><code>0.7372 s</code></strong> 才原子扣次生效——在此之前被打断不会白扣药；受击硬直内满足条件则切入全身技能 <code>Ability.Action.Hun.UseItem</code>，借 <code>RootMotion</code> 与 <code>MotionWarping</code> 向后翻滚脱身，并在 <strong><code>0.2411 s</code></strong> 提前回血（受 <code>0.5 s</code> <code>InHitCooldown</code> 门控，防止连续硬直无限滚药）。
+    </p>
+    <p>
+      动画融合的关键在于<strong>按移动输入动态切遮罩</strong>：原地喝药播放 <code>IdleOverride</code>（<code>0.25 s</code> 过渡 + <code>bForceRootLock</code> 锁根防滑步），动作幅度更自然；只要玩家推动方向键起跑或接闪避，动画图立刻切到 <code>LeftArmOverride</code> 上身遮罩，只覆写左臂与渐进脊柱，完整保留下肢跑动和右手持握主武。左手举瓶期间，副手武器通过 <code>UPBZEquipmentComponent</code> 的引用计数集合 <code>OffHandHideSources</code> 临时隐藏，喝完或被打断时自动弹出恢复。药效粒子不再挂在固定胸口坐标，而是绑定到角色骨骼网格的 <code>UpperBody</code> 采样区域（排除头部），粒子直接沿躯干与双前臂随动作飘散。
+    </p>
+
+    <div class="data-table">
+      <table>
+        <thead>
+          <tr><th>药品 ID / 名称</th><th>默认槽位</th><th>Lv0–Lv6 次数</th><th>核心数值曲线（源码定值）</th><th>特殊 GEC 规则与使用场景</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Hulu</code> · <strong>药葫芦</strong></td><td>下槽 <kbd>R</kbd></td><td><code>2→4</code></td><td>瞬回 <code>40% / 45% / 50%</code> MaxHP</td><td>血量 <code>≤ 20%</code> 且 <code>Lv3+</code> 时，<code>UPBZMedicineHealExecCalc</code> 额外追加 <code>+10% / +15%</code> MaxHP 急救奶量</td></tr>
+          <tr><td><code>Medicine_Attack</code> · <strong>悲鸣药</strong></td><td>上槽 <kbd>T</kbd></td><td><code>2→4</code></td><td>瞬回 <code>20%→40%</code> + <code>+10% / +20%</code> 增伤（<code>30–40 s</code>）</td><td>爆发窗口专用：把增伤挂在伤害输出乘区，适合破防前提前饮用配合影之武装打爆发</td></tr>
+          <tr><td><code>FeiJiu</code> · <strong>沸酒散</strong></td><td>上槽 <kbd>T</kbd></td><td><code>2→4</code></td><td><code>15–25 s</code> 回杀气 <code>1.5%→3.0% / 0.1 s</code> + <code>5 s</code> 缓回 <code>30%→50%</code> HP</td><td>通过 <code>OngoingTagRequirements</code> 在持防与破防态自动暂停回气，鼓励主动进攻或精准弹反而非一直按住格挡</td></tr>
+          <tr><td><code>Medicine_Recover</code> · <strong>不尽水</strong></td><td>通用</td><td><code>1→3</code></td><td>瞬回 <code>20% / 25% / 30%</code> MaxHP</td><td>余量归 <code>0</code> 后击杀任意敌人自动回充 <code>+1</code> 次，适合多波次群战续航</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 2 · 双槽喝药状态机、站立/移动双遮罩切换与 UpperBody 体表采样</span>
+        <small>R/T 输入路由 → 空瓶摇晃分支 → 常态 0.7372s / 受击翻滚 0.2411s 原子扣次 → 药品 GEC 与骨骼采样特效</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 400" role="img" aria-label="喝药状态机与分层融合：站立 IdleOverride 全上身覆盖与移动 LeftArmOverride 左臂叠加、受击后滚饮药、四类药品 GEC 机制及 UpperBody 骨骼采样粒子">
+  <defs>
+    <marker id="arr-s1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+    <marker id="arr-s1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+    </marker>
+    <marker id="arr-s1-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#5236b8"/>
+    </marker>
+  </defs>
+
+  <!-- Left: Dual-slot Entry & Branching -->
+  <rect x="14" y="16" width="164" height="214" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+  <text x="96" y="38" text-anchor="middle" font-size="11.6" font-weight="700" fill="#2049b8">① 双槽输入路由</text>
+
+  <rect x="26" y="50" width="140" height="44" rx="6" fill="#fff" stroke="#b9ccef"/>
+  <text x="96" y="68" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">R 下槽 · T 上槽</text>
+  <text x="96" y="85" text-anchor="middle" font-size="8.9" fill="#2049b8">药葫芦 / 上槽功能药</text>
+
+  <rect x="26" y="106" width="140" height="48" rx="6" fill="#eaf1ff" stroke="#7ea2e6"/>
+  <text x="96" y="125" text-anchor="middle" font-size="9.6" font-weight="700" fill="#163a97">受击硬直状态判定</text>
+  <text x="96" y="143" text-anchor="middle" font-size="8.9" fill="#4f607a">Hitreact.Phase.Act ?</text>
+
+  <rect x="26" y="166" width="140" height="50" rx="6" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <text x="96" y="186" text-anchor="middle" font-size="9.6" font-weight="700" fill="#b82925">余量 = 0 空瓶分支</text>
+  <text x="96" y="203" text-anchor="middle" font-size="8.9" fill="#873030">播放空瓶摇晃 · 0 消耗</text>
+
+  <!-- Arrows from Entry to Two Paths -->
+  <path d="M178,72 L198,72" fill="none" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s1-t)"/>
+  <path d="M178,136 L188,136 L188,180 L198,180" fill="none" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s1-g)"/>
+
+  <!-- Top Center Path: Normal Layered Drink -->
+  <rect x="200" y="16" width="498" height="104" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="449" y="38" text-anchor="middle" font-size="11.1" font-weight="700" fill="#056b5c">② 常态上身饮用（Ability.UpperBody.Hun.UseItem · 站立 / 移动 / 闪避叠层）</text>
+
+  <rect x="212" y="50" width="128" height="56" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="276" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">前摇抬瓶段</text>
+  <text x="276" y="86" text-anchor="middle" font-size="9" fill="#4f607a">0 → 0.7372s</text>
+  <text x="276" y="100" text-anchor="middle" font-size="8.8" fill="#056b5c">受击打断 0 扣次</text>
+
+  <line x1="340" y1="78" x2="356" y2="78" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s1-t)"/>
+
+  <rect x="358" y="50" width="150" height="56" rx="7" fill="#cdeee6" stroke="#056b5c" stroke-width="1.5"/>
+  <text x="433" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#0e5b50">原子生效 @ 0.7372s</text>
+  <text x="433" y="86" text-anchor="middle" font-size="9" fill="#142747">扣次 + GEC 结算</text>
+  <text x="433" y="100" text-anchor="middle" font-size="8.8" fill="#056b5c">触发体表采样粒子</text>
+
+  <line x1="508" y1="78" x2="524" y2="78" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s1-t)"/>
+
+  <rect x="526" y="50" width="160" height="56" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="606" y="70" text-anchor="middle" font-size="10" font-weight="700" fill="#142747">后摇收瓶与连饮窗</text>
+  <text x="606" y="86" text-anchor="middle" font-size="9" fill="#2049b8" class="mono">ContinuousUseable</text>
+  <text x="606" y="100" text-anchor="middle" font-size="8.8" fill="#4f607a">副手显隐栈自动归还</text>
+
+  <!-- Bottom Center Path: In-Hit Roll Drink -->
+  <rect x="200" y="132" width="498" height="98" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="449" y="153" text-anchor="middle" font-size="11.1" font-weight="700" fill="#8d490b">③ 受击翻滚喝药（Ability.Action.Hun.UseItem · 需受击喝药天赋）</text>
+
+  <rect x="212" y="165" width="132" height="52" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="278" y="184" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">受击硬直取消</text>
+  <text x="278" y="201" text-anchor="middle" font-size="8.9" fill="#8d490b">Act 窗衔接后滚脱身</text>
+
+  <line x1="344" y1="191" x2="360" y2="191" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s1-g)"/>
+
+  <rect x="362" y="165" width="154" height="52" rx="7" fill="#ffe6b5" stroke="#8d490b" stroke-width="1.5"/>
+  <text x="439" y="184" text-anchor="middle" font-size="9.8" font-weight="700" fill="#5e401c">快速生效 @ 0.2411s</text>
+  <text x="439" y="201" text-anchor="middle" font-size="8.9" fill="#142747">RootMotion + 运动扭曲</text>
+
+  <line x1="516" y1="191" x2="532" y2="191" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s1-g)"/>
+
+  <rect x="534" y="165" width="152" height="52" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="610" y="184" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">受击饮药冷却保护</text>
+  <text x="610" y="201" text-anchor="middle" font-size="8.8" fill="#8d490b">0.5s InHitCooldown</text>
+
+  <!-- Arrows to Outcome Column -->
+  <line x1="698" y1="78" x2="720" y2="78" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s1-t)"/>
+  <line x1="698" y1="181" x2="720" y2="181" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s1-g)"/>
+
+  <!-- Right Column: 4 Medicine Mechanics -->
+  <rect x="722" y="16" width="224" height="214" rx="10" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <text x="834" y="38" text-anchor="middle" font-size="11.4" font-weight="700" fill="#b82925">④ 四类药品数值机制</text>
+
+  <rect x="734" y="48" width="200" height="66" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="834" y="66" text-anchor="middle" font-size="9.8" font-weight="700" fill="#056b5c">下槽 · 药葫芦（Hulu）</text>
+  <text x="834" y="83" text-anchor="middle" font-size="8.9" fill="#4f607a">Lv0–Lv6 比例 × HealthMax</text>
+  <text x="834" y="100" text-anchor="middle" font-size="8.9" fill="#142747">残血 ≤20% 触发 Lv3+ 濒死加疗</text>
+
+  <rect x="734" y="122" width="200" height="98" rx="7" fill="#fff" stroke="#ecc5c3"/>
+  <text x="834" y="140" text-anchor="middle" font-size="9.8" font-weight="700" fill="#b82925">上槽三类功能药</text>
+  <text x="834" y="157" text-anchor="middle" font-size="8.9" fill="#142747">悲鸣药：+10%–20% 增伤 Buff</text>
+  <text x="834" y="174" text-anchor="middle" font-size="8.9" fill="#8d490b">沸酒散：回杀气 + 5s HoT 缓回</text>
+  <text x="834" y="190" text-anchor="middle" font-size="8.5" fill="#4f607a">（持防 / 破防态自动抑制回杀气）</text>
+  <text x="834" y="208" text-anchor="middle" font-size="8.9" fill="#056b5c">不尽水：击杀敌人被动补瓶</text>
+
+  <!-- Vertical Connectors to Bottom Fusion & VFX Layer -->
+  <line x1="449" y1="230" x2="449" y2="250" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-s1-b)"/>
+  <line x1="834" y1="230" x2="834" y2="250" stroke="#5236b8" stroke-width="2" marker-end="url(#arr-s1-p)"/>
+
+  <!-- Bottom Band: Layered Animation Blending & UpperBody Skeletal Sampling -->
+  <rect x="14" y="252" width="932" height="134" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+  <text x="480" y="274" text-anchor="middle" font-size="11.4" font-weight="700" fill="#142747">⑤ 站立与移动分层融合策略及 UpperBody 骨骼表面采样粒子</text>
+
+  <rect x="28" y="286" width="286" height="86" rx="7" fill="#f3f7ff" stroke="#b9ccef"/>
+  <text x="171" y="306" text-anchor="middle" font-size="10.2" font-weight="700" fill="#2049b8">站立态：IdleOverride (0.25s 过渡)</text>
+  <text x="171" y="324" text-anchor="middle" font-size="9.1" fill="#142747">全身覆盖上身动作，自然举瓶饮用</text>
+  <text x="171" y="341" text-anchor="middle" font-size="9.0" fill="#4f607a">启用 bForceRootLock 锁定根位移</text>
+  <text x="171" y="358" text-anchor="middle" font-size="8.9" fill="#056b5c">起跑即时切换左臂遮罩，防止回弹</text>
+
+  <rect x="330" y="286" width="300" height="86" rx="7" fill="#edf8f5" stroke="#9dd2c5"/>
+  <text x="480" y="306" text-anchor="middle" font-size="10.2" font-weight="700" fill="#056b5c">移动 / 闪避：LeftArmOverride 左臂融合</text>
+  <text x="480" y="324" text-anchor="middle" font-size="9.1" fill="#142747">DefaultSlot → UpperBodySlot 下游叠层</text>
+  <text x="480" y="341" text-anchor="middle" font-size="9.0" fill="#4f607a">仅覆写左臂与渐进脊柱，不干扰下肢</text>
+  <text x="480" y="358" text-anchor="middle" font-size="8.9" fill="#8d490b">保留跑动步法与右主刀 · 副手入隐藏栈</text>
+
+  <rect x="646" y="286" width="286" height="86" rx="7" fill="#f3f0ff" stroke="#7c5ce6"/>
+  <text x="789" y="306" text-anchor="middle" font-size="10.2" font-weight="700" fill="#5236b8">体表粒子：UpperBody 骨骼表面采样</text>
+  <text x="789" y="324" text-anchor="middle" font-size="9.1" fill="#142747">Niagara 直接绑定上身骨骼网格采样</text>
+  <text x="789" y="341" text-anchor="middle" font-size="9.0" fill="#4f607a">水墨气韵沿躯干表面随动作自然贴合</text>
+  <text x="789" y="358" text-anchor="middle" font-size="8.9" fill="#5236b8">生效帧触发，动作结束即时停播回收</text>
+</svg>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-potion-layered">
+      <div class="video-head">
+        <b>实机演示 01 · 走动单手分层饮药、低血条件加疗、空瓶摇晃与闪避无缝接喝药</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m6_potion_layered_drink.png">
+          <source src="media/m6_demo_potion_layered_drink.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="6.57" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">6.57s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row">
+          <span class="deck-phase">看点：疾跑中左臂独立举瓶、右手持刀不穿模、0.7372s 触发 UpperBody 体表微尘以及余量为 0 时的空瓶摇晃反馈</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-inhit-top">
+      <div class="video-head">
+        <b>实机演示 02 · 受击硬直翻滚喝药（0.2411s 脱身）与上槽功能药 T 键切换</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m6_inhit_roll_drink.png">
+          <source src="media/m6_demo_inhit_roll_top_slot.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="9.33" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">9.33s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row">
+          <span class="deck-phase">看点：Hitreact.Phase.Act 窗口内按 R 立即后滚脱身回血，随后按 T 触发上槽功能药体表气韵与左下弯月液面变化</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_potion_layered_drink.png" alt="M6 实机定格：主角奔跑中单手举瓶饮药，LeftArmOverride 遮罩保留下肢奔跑与右手持刀，UpperBody 采样区散逸青绿微尘，左下展示 R/T 键帽与弯月液面">
+        </button>
+        <figcaption><strong>实机定格 · 移动单手分层喝药：</strong><code>LeftArmOverride</code> 叠加在奔跑姿态上，<code>0.7372 s</code> 原子扣次并沿 <code>UpperBody</code> 采样体表药效。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_potion_empty_fail.png" alt="M6 实机定格：药品余量归零时按 R 触发空瓶摇晃动画与左下角暗蓝灰空态剪影，零扣次且不阻塞后续操作">
+        </button>
+        <figcaption><strong>实机定格 · 空瓶摇晃与空态提示：</strong>余量归 <code>0</code> 时走空瓶分支，<code>M_PBZ_UI_ItemFill</code> 同步切为暗蓝灰空瓶剪影。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_inhit_roll_drink.png" alt="M6 实机定格：主角在受击 Act 窗内触发受击翻滚喝药，RootMotion 后滚拉开身位并于 0.2411s 提前回血">
+        </button>
+        <figcaption><strong>实机定格 · 受击翻滚喝药：</strong>受击 <code>Act</code> 窗内由 <code>Ability.Action.Hun.UseItem</code> 借 <code>RootMotion</code> 后滚脱身，<code>0.2411 s</code> 快速生效。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_top_slot_feijiu.png" alt="M6 实机定格：上槽 T 键触发功能药，躯干与前臂沿 UpperBody 网格散逸暗红气韵，左下上槽液面同步下降">
+        </button>
+        <figcaption><strong>实机定格 · 上槽功能药（悲鸣药 / 沸酒散）：</strong>上槽 <kbd>T</kbd> 独立结算增伤或杀气回充，体表粒子紧贴 <code>UpperBody</code> 网格随身体摆动。</figcaption>
+      </figure>
+    </div>
+
+    <div class="ue-grid cols-3">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m6_content_assets.png" alt="UE 5.8 编辑器实拍：Content Browser 中的 M6 资产目录结构，包含药品/武装目录、动画蒙太奇、UI 材质与 Niagara 粒子系统">
+        </button>
+        <figcaption><strong>UE 5.8 编辑器 · M6 资产目录：</strong>数据目录、蒙太奇、UI 材质与粒子系统按子系统分层归档，便于增量构建与追踪。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m6_medicine_catalog.png" alt="UE 5.8 编辑器实拍：DA_PBZ_MedicineCatalog 数据资产面板，展示药葫芦、悲鸣药、沸酒散与不尽水的 Lv0–Lv6 曲线配置">
+        </button>
+        <figcaption><strong>UE 5.8 编辑器 · <code>DA_PBZ_MedicineCatalog</code>：</strong>集中配置 4 种药品的 7 级次数、治疗比例、低血阈值与体表特效引用。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m6_potion_montage.png" alt="UE 5.8 编辑器实拍：AM_PBZ_Potion_Drink_Move 动画蒙太奇时间轴，标注 0.7372s 原子扣次通知、副手隐藏区间与连饮打断窗">
+        </button>
+        <figcaption><strong>UE 5.8 编辑器 · <code>AM_PBZ_Potion_Drink_Move</code>：</strong>蒙太奇时间轴直接嵌入原子扣次 <code>AnimNotify</code>、副手隐藏 <code>ANS</code> 与 <code>ContinuousUseable</code> 窗。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-medicine-commit">
+      <summary>PBZMedicineDataAsset.cpp (L163–245) · 药葫芦低血追疗、悲鸣药增伤与沸酒散杀气缓回曲线</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Combat/PBZMedicineDataAsset.cpp · L163–245</div>
+      <pre><code class="language-cpp">// 1. Hulu (药葫芦): Lv0..6 BaseHeal=[0.40..0.50], LowHP(&lt;=20%) Bonus=[0..0.15]
+const int32 Charges[7]   = { 2, 2, 2, 3, 3, 3, 4 };
+const float BaseHeal[7]  = { 0.40f, 0.40f, 0.45f, 0.45f, 0.45f, 0.50f, 0.50f };
+const float LowHPBonus[7]= { 0.00f, 0.00f, 0.00f, 0.10f, 0.10f, 0.10f, 0.15f };
+
+// 2. Medicine_Attack (悲鸣药): InstantHeal 0.20..0.40 + DealtDamageBonus 0.10..0.20 (30..40s)
+const float AtkBonus[7]  = { 0.10f, 0.10f, 0.10f, 0.20f, 0.20f, 0.20f, 0.20f };
+
+// 3. FeiJiu (沸酒散): Period=0.1s ShachiRegen 1.5%..3.0% (15..25s, inhibited while Guard/Broken)
+//    + 5.0s Health HoT (Period=0.05s, 100 ticks) totaling 30%..50% MaxHP.
+const float ShachiPerTick[7] = { 0.015f, 0.015f, 0.015f, 0.015f, 0.015f, 0.030f, 0.030f };
+const float HealthHoT[7]     = { 0.30f,  0.30f,  0.30f,  0.40f,  0.40f,  0.40f,  0.50f  };</code></pre>
+    </details>
+  </section>
+  <!-- ==================== 02 双模型挂接、双资源经济与战中双槽锁定 ==================== -->
+  <section id="sec-deck">
+    <div class="num"><span>02</span> 双模型挂接、暗源资源分账与战中双槽锁定</div>
+    <h2>为什么影之武装要用独立资源？双骨骼槽、显隐引用栈与 0.25s 切武弧</h2>
+    <p>
+      如果把重型副武也塞进常规<strong>杀气（<code>Shachi</code>，上限 <code>400</code>）</strong>里消耗，玩家一交重招就没气格挡，进攻反而变成负收益。M6 把副武拆到独立属性<strong>暗源（<code>SpiritShadow</code>，默认上限 <code>4</code>、天赋扩展至 <code>6</code>）</strong>：常规拼刀与鬼步消耗或回复杀气，影之武装消耗暗源，再靠<strong>破防 0 耗影杀处决</strong>或<strong>铁狂拳套 360° 招架反击</strong>回充暗源。暗源归零时再次按键不会进半截招式，而是直接触发无弹音效、HUD <code>NoshaqiBullet</code> 横抖（<code>1.001 s</code>）与禁用图标提示。
+    </p>
+    <p>
+      武器挂载层面，重武器单持与拳套双手成对挂载的生命周期不同。<code>UPBZShaqiWeaponComponent</code> 维护一对运行时骨骼网格槽：主槽 <code>ActiveShaqiWeaponMesh</code> 负责单件武器（巨凶斧挂 <code>weapon_r_Socket</code>）以及铁狂拳套左拳（<code>ShaChi_QuanTao_L</code> 挂 <code>lowerarm_l</code>）；副槽 <code>SecondaryActiveShaqiWeaponMesh</code> 专供铁狂拳套右拳（<code>ShaChi_QuanTao_R</code> 挂 <code>lowerarm_r</code> 并做 <code>Yaw = 180°</code> 镜像对齐）。召唤瞬间通过 <code>MainWeaponDissolveSources</code> 引用集合将常规主武溶解隐藏，离场或受击打断由 <code>EndAbility</code> 自动弹出还原，确保任意异常退出都不会残留武器模型。
+    </p>
+    <p>
+      进入战斗（携带 <code>CharacterState.InCombat</code>）后，牌组锁定当前装备的两件实战武装 <strong><code>[BrutalAxe, TieKuangQuanTao]</code></strong>，拦截战中临时改配置。按 <kbd>2</kbd> 键切换副武时，触发双向金属切武音，并在 HUD 右侧 Col 2 播放 <strong><code>0.25 s</code> <code>ChangeShaChiWeapon</code> 弧线换位动画</strong>，让玩家清晰感知当前激活槽位与备槽位置。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 3 · 双模型挂接所有权栈与 Shachi / SpiritShadow 资源分账</span>
+        <small>ActiveShaqiWeaponMesh + SecondaryActiveShaqiWeaponMesh 挂载分工 · 杀气与暗源独立结算与回充途径</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 400" role="img" aria-label="双模型挂接与双资源隔离：ActiveShaqiWeaponMesh 挂巨凶斧或铁狂左拳、SecondaryActiveShaqiWeaponMesh 挂铁狂右拳，以及 ShaChi 杀气与 SpiritShadow 暗源分账机制">
+  <defs>
+    <marker id="arr-s2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s2-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+    <marker id="arr-s2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+    </marker>
+    <marker id="arr-s2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+    </marker>
+  </defs>
+
+  <!-- Left Panel: Dual-Mesh Attachment & Ownership Stack -->
+  <rect x="14" y="16" width="452" height="270" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="240" y="38" text-anchor="middle" font-size="11.8" font-weight="700" fill="#8d490b">① 双模型挂接与显隐引用栈（UPBZEquipmentComponent）</text>
+
+  <rect x="28" y="50" width="424" height="62" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="240" y="69" text-anchor="middle" font-size="10.2" font-weight="700" fill="#142747">来源集合计数栈（TSet&lt;FName&gt; · 防止多技能互相覆盖显隐）</text>
+  <text x="240" y="86" text-anchor="middle" font-size="9.1" fill="#4f607a">OffHandHideSources：喝药与双手武装共享副手隐藏引用</text>
+  <text x="240" y="102" text-anchor="middle" font-size="9.1" fill="#b82925">MainWeaponDissolveSources：DeathDissolve_Extra 溶解主刀，收招必还</text>
+
+  <line x1="130" y1="112" x2="130" y2="128" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-s2-b)"/>
+  <line x1="348" y1="112" x2="348" y2="128" stroke="#8d490b" stroke-width="1.8" marker-end="url(#arr-s2-g)"/>
+
+  <rect x="28" y="130" width="204" height="142" rx="7" fill="#f3f7ff" stroke="#b9ccef"/>
+  <text x="130" y="150" text-anchor="middle" font-size="9.8" font-weight="700" fill="#2049b8" class="mono">ActiveShaqiWeaponMesh</text>
+  <rect x="42" y="159" width="176" height="20" rx="4" fill="#eaf1ff" stroke="#7ea2e6"/>
+  <text x="130" y="173" text-anchor="middle" font-size="8.9" font-weight="700" fill="#163a97">主挂接槽（单持 / 左拳主槽）</text>
+  <text x="130" y="196" text-anchor="middle" font-size="9.1" fill="#142747">巨凶斧：weapon_r_Socket 单持</text>
+  <text x="130" y="214" text-anchor="middle" font-size="9.0" fill="#2049b8">铁狂左拳：ShaChi_QuanTao_L</text>
+  <text x="130" y="232" text-anchor="middle" font-size="9.0" fill="#142747">挂点：lowerarm_l（标准朝向）</text>
+  <text x="130" y="250" text-anchor="middle" font-size="8.8" fill="#4f607a">按需动态生成 · 非施放态隐藏</text>
+
+  <rect x="244" y="130" width="208" height="142" rx="7" fill="#f3f0ff" stroke="#7c5ce6"/>
+  <text x="348" y="150" text-anchor="middle" font-size="8.8" font-weight="700" fill="#5236b8" class="mono">SecondaryActiveShaqiWeaponMesh</text>
+  <rect x="258" y="159" width="180" height="20" rx="4" fill="#fff" stroke="#7c5ce6"/>
+  <text x="348" y="173" text-anchor="middle" font-size="8.9" font-weight="700" fill="#5236b8">成对副槽（铁狂右拳对称槽）</text>
+  <text x="348" y="196" text-anchor="middle" font-size="9.1" fill="#4f607a">巨凶斧：nullptr（不占副槽）</text>
+  <text x="348" y="214" text-anchor="middle" font-size="9.0" fill="#5236b8">铁狂右拳：ShaChi_QuanTao_R</text>
+  <text x="348" y="232" text-anchor="middle" font-size="9.0" fill="#142747">挂点：lowerarm_r（Yaw = 180°）</text>
+  <text x="348" y="250" text-anchor="middle" font-size="8.8" fill="#056b5c">受击/打断/结束双网格同步销毁</text>
+
+  <!-- Right Panel: Dual-Resource Economy -->
+  <rect x="482" y="16" width="464" height="270" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="714" y="38" text-anchor="middle" font-size="11.8" font-weight="700" fill="#056b5c">② 双资源属性隔离与暗源回充（UPBZCombatAttributeSet）</text>
+
+  <rect x="496" y="50" width="436" height="80" rx="7" fill="#f3f7ff" stroke="#b9ccef"/>
+  <text x="714" y="70" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2049b8">ShaChi 杀气（常规攻防资源 · 上限 400）</text>
+  <text x="714" y="88" text-anchor="middle" font-size="9.1" fill="#142747">消耗：持防承伤、鬼步闪避与重击 · 回复：自然回气 / 完美格挡 / 沸酒散</text>
+  <text x="714" y="106" text-anchor="middle" font-size="9.0" fill="#4f607a">持防与破防态自动抑制回气 · 敌人杀气归零触发破防，打开 0 耗处决窗</text>
+  <text x="714" y="122" text-anchor="middle" font-size="8.8" fill="#056b5c">由 Col 1 杀气条与 M_PBZ_UI_PureShaChi Q 发光独立驱动</text>
+
+  <!-- Isolation Divider -->
+  <line x1="504" y1="143" x2="600" y2="143" stroke="#b82925" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="714" y="147" text-anchor="middle" font-size="9.3" font-weight="700" fill="#b82925">属性独立核算 · SpiritShadow ≠ ShaChi</text>
+  <line x1="828" y1="143" x2="924" y2="143" stroke="#b82925" stroke-width="1.5" stroke-dasharray="5,3"/>
+
+  <rect x="496" y="156" width="436" height="116" rx="7" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <text x="714" y="176" text-anchor="middle" font-size="10.4" font-weight="700" fill="#b82925">SpiritShadow 暗源（影之武装弹药 · 上限 4 → 6）</text>
+
+  <rect x="508" y="186" width="198" height="76" rx="6" fill="#fff" stroke="#ecc5c3"/>
+  <text x="607" y="204" text-anchor="middle" font-size="9.6" font-weight="700" fill="#b82925">消耗途径（Cost）</text>
+  <text x="607" y="221" text-anchor="middle" font-size="9.0" fill="#142747">巨凶斧蓄力斩 / 冲刺重劈</text>
+  <text x="607" y="237" text-anchor="middle" font-size="9.0" fill="#142747">铁狂拳套蓄力重拳与拳风</text>
+  <text x="607" y="253" text-anchor="middle" font-size="8.8" fill="#873030">余量 = 0 → T_Forbidden 禁态</text>
+
+  <path d="M706,224 L720,224" fill="none" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-s2-t)"/>
+
+  <rect x="722" y="186" width="198" height="76" rx="6" fill="#e2f6f1" stroke="#056b5c"/>
+  <text x="821" y="204" text-anchor="middle" font-size="9.6" font-weight="700" fill="#0e5b50">回充途径（Restore）</text>
+  <text x="821" y="221" text-anchor="middle" font-size="9.0" fill="#142747">360° GuardPoint 招架：+1 暗源</text>
+  <text x="821" y="237" text-anchor="middle" font-size="9.0" fill="#142747">破防 0 耗影杀处决：+1（防刷）</text>
+  <text x="821" y="253" text-anchor="middle" font-size="8.8" fill="#056b5c">Col 2 液面球 + BulletNum 整数</text>
+
+  <!-- Bottom Lifecycle Strip -->
+  <rect x="14" y="300" width="932" height="84" rx="10" fill="#f4f7fb" stroke="#d1dceb"/>
+  <text x="480" y="321" text-anchor="middle" font-size="11.0" font-weight="700" fill="#142747">③ 单次施放生命周期协同（溶解主刀 → 双模型现形 → 资源结算 → 异常与收招还原）</text>
+
+  <rect x="28" y="333" width="204" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="130" y="356" text-anchor="middle" font-size="9.4" font-weight="700" fill="#2049b8">1. 校验暗源或破防免耗条件</text>
+
+  <line x1="232" y1="352" x2="252" y2="352" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s2-g)"/>
+
+  <rect x="254" y="333" width="212" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="360" y="356" text-anchor="middle" font-size="9.4" font-weight="700" fill="#8d490b">2. 主刀溶解 + 单/双武装现形</text>
+
+  <line x1="466" y1="352" x2="486" y2="352" stroke="#b82925" stroke-width="2" marker-end="url(#arr-s2-r)"/>
+
+  <rect x="488" y="333" width="212" height="38" rx="6" fill="#fff" stroke="#bcc9dc"/>
+  <text x="594" y="356" text-anchor="middle" font-size="9.4" font-weight="700" fill="#b82925">3. 扣除暗源 / 招架或处决回充</text>
+
+  <line x1="700" y1="352" x2="720" y2="352" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s2-t)"/>
+
+  <rect x="722" y="333" width="210" height="38" rx="6" fill="#e2f6f1" stroke="#056b5c"/>
+  <text x="827" y="356" text-anchor="middle" font-size="9.4" font-weight="700" fill="#0e5b50">4. 收招/中断必还主刀并销毁</text>
+</svg>
+      </div>
+    </div>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 4 · CharacterState.InCombat 战中双槽锁定与 0.25s 切武流程</span>
+        <small>进战锁定 [BrutalAxe, TieKuangQuanTao] · 键位 2 触发 0.25s 切武弧与切武音效</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 390" role="img" aria-label="战中双槽锁定与切武流程：CharacterState.InCombat 锁定巨凶斧与铁狂拳套双槽、键位 2 触发 0.25s ChangeShaChiWeapon 切武弧、施放中缓冲与 Col 2 状态表现">
+  <defs>
+    <marker id="arr-s3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s3-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+    <marker id="arr-s3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+    </marker>
+  </defs>
+
+  <!-- Zone 1: Combat-Locked 2-Slot Deck -->
+  <rect x="14" y="16" width="324" height="222" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+  <text x="176" y="38" text-anchor="middle" font-size="11.6" font-weight="700" fill="#2049b8">① 战中双槽牌组与锁定门控</text>
+
+  <rect x="28" y="50" width="296" height="86" rx="7" fill="#fff" stroke="#b9ccef"/>
+  <text x="176" y="68" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">默认战中双槽配装（Combat Deck）</text>
+
+  <rect x="40" y="78" width="120" height="46" rx="6" fill="#fdf0ef" stroke="#b82925"/>
+  <text x="100" y="97" text-anchor="middle" font-size="10.2" font-weight="700" fill="#b82925">槽 0：巨凶斧</text>
+  <text x="100" y="114" text-anchor="middle" font-size="9.0" fill="#873030" class="mono">BrutalAxe</text>
+
+  <line x1="164" y1="101" x2="188" y2="101" stroke="#2049b8" stroke-width="2" marker-start="url(#arr-s3-b)" marker-end="url(#arr-s3-b)"/>
+
+  <rect x="192" y="78" width="120" height="46" rx="6" fill="#f3f0ff" stroke="#7c5ce6"/>
+  <text x="252" y="97" text-anchor="middle" font-size="10.2" font-weight="700" fill="#5236b8">槽 1：铁狂拳套</text>
+  <text x="252" y="114" text-anchor="middle" font-size="8.6" fill="#5236b8" class="mono">TieKuangQuanTao</text>
+
+  <rect x="28" y="146" width="296" height="78" rx="7" fill="#eaf1ff" stroke="#7ea2e6"/>
+  <text x="176" y="166" text-anchor="middle" font-size="9.8" font-weight="700" fill="#163a97" class="mono">CharacterState.InCombat 锁槽</text>
+  <text x="176" y="185" text-anchor="middle" font-size="9.1" fill="#142747">进战期间锁定当前两把武装组合</text>
+  <text x="176" y="202" text-anchor="middle" font-size="9.0" fill="#4f607a">禁止战中改配牌组 · 仅开放双槽轮换</text>
+  <text x="176" y="217" text-anchor="middle" font-size="8.7" fill="#056b5c">脱战后恢复自由调整战备槽位配置</text>
+
+  <!-- Connector Zone 1 -> Zone 2 -->
+  <line x1="338" y1="101" x2="360" y2="101" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s3-g)"/>
+
+  <!-- Zone 2: Key 2 Switch Arc & Cast-Time Buffer -->
+  <rect x="362" y="16" width="584" height="222" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="654" y="38" text-anchor="middle" font-size="11.6" font-weight="700" fill="#8d490b">② 键位 2 / DPad_Right 切武弧（0.25s）与施放中缓冲</text>
+
+  <rect x="376" y="50" width="156" height="86" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="454" y="70" text-anchor="middle" font-size="10.0" font-weight="700" fill="#142747">切武输入与节流</text>
+  <text x="454" y="88" text-anchor="middle" font-size="9.1" fill="#8d490b">按下键位 2 / DPad_R</text>
+  <text x="454" y="105" text-anchor="middle" font-size="9.0" fill="#4f607a">0.35s 连续点击节流</text>
+  <text x="454" y="122" text-anchor="middle" font-size="8.8" fill="#056b5c">目标槽非空且异于当前</text>
+
+  <line x1="532" y1="93" x2="552" y2="93" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s3-g)"/>
+
+  <rect x="554" y="50" width="186" height="86" rx="7" fill="#ffe6b5" stroke="#8d490b" stroke-width="1.5"/>
+  <text x="647" y="70" text-anchor="middle" font-size="9.9" font-weight="700" fill="#5e401c">0.25s ChangeShaChiWeapon</text>
+  <text x="647" y="88" text-anchor="middle" font-size="9.1" fill="#142747">驱动 Col 2 切武弧动效</text>
+  <text x="647" y="105" text-anchor="middle" font-size="9.0" fill="#8d490b">同步触发切武金属音效</text>
+  <text x="647" y="122" text-anchor="middle" font-size="8.8" fill="#5e401c">更新 ActiveSlot 并广播委托</text>
+
+  <line x1="740" y1="93" x2="760" y2="93" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s3-t)"/>
+
+  <rect x="762" y="50" width="170" height="86" rx="7" fill="#edf8f5" stroke="#056b5c"/>
+  <text x="847" y="70" text-anchor="middle" font-size="10.0" font-weight="700" fill="#0e5b50">新武装就绪待召</text>
+  <text x="847" y="88" text-anchor="middle" font-size="9.1" fill="#142747">主刀保持常驻不打断连段</text>
+  <text x="847" y="105" text-anchor="middle" font-size="9.0" fill="#4f607a">按下 LCtrl 立即按需召唤</text>
+  <text x="847" y="122" text-anchor="middle" font-size="8.8" fill="#056b5c">HUD 主/副槽位即时互换</text>
+
+  <!-- PendingSwitchSlot Cast-Time Buffer -->
+  <rect x="376" y="148" width="556" height="76" rx="7" fill="#fff" stroke="#e2c286"/>
+  <text x="654" y="168" text-anchor="middle" font-size="10.0" font-weight="700" fill="#142747">施放中切槽缓冲（PendingSwitchSlot · 挥斧/出拳期间按 2 不吞键、不中断当前动作）</text>
+
+  <rect x="388" y="180" width="164" height="32" rx="6" fill="#fff2d9" stroke="#e4c995"/>
+  <text x="470" y="200" text-anchor="middle" font-size="9.2" font-weight="700" fill="#8d490b">蓄力/施放中按下 2 键</text>
+
+  <line x1="552" y1="196" x2="572" y2="196" stroke="#2049b8" stroke-width="1.8" marker-end="url(#arr-s3-b)"/>
+
+  <rect x="574" y="180" width="174" height="32" rx="6" fill="#eaf1ff" stroke="#7ea2e6"/>
+  <text x="661" y="200" text-anchor="middle" font-size="9.2" font-weight="700" fill="#2049b8">暂存 PendingSwitchSlot</text>
+
+  <line x1="748" y1="196" x2="768" y2="196" stroke="#056b5c" stroke-width="1.8" marker-end="url(#arr-s3-t)"/>
+
+  <rect x="770" y="180" width="150" height="32" rx="6" fill="#e2f6f1" stroke="#056b5c"/>
+  <text x="845" y="200" text-anchor="middle" font-size="9.2" font-weight="700" fill="#0e5b50">收招瞬间自动执行切武</text>
+
+  <!-- Zone 3: Col 2 Visual State Machine -->
+  <rect x="14" y="254" width="932" height="122" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="480" y="276" text-anchor="middle" font-size="11.4" font-weight="700" fill="#056b5c">③ Col 2 影之武装 HUD 状态联动（就绪预览 · 0.25s 切武弧 · 暗源耗尽禁态）</text>
+
+  <rect x="28" y="288" width="292" height="76" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="174" y="307" text-anchor="middle" font-size="10.0" font-weight="700" fill="#056b5c">就绪双槽态（SpiritShadow &gt; 0）</text>
+  <text x="174" y="325" text-anchor="middle" font-size="9.1" fill="#142747">当前武装图标 -45° 倾斜居中高亮</text>
+  <text x="174" y="341" text-anchor="middle" font-size="9.0" fill="#4f607a">备用槽位以紧凑预览态常驻旁侧</text>
+  <text x="174" y="356" text-anchor="middle" font-size="8.8" fill="#056b5c">主刀冷却条 cd2 独立保留在 Col 1</text>
+
+  <rect x="334" y="288" width="292" height="76" rx="7" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="480" y="307" text-anchor="middle" font-size="10.0" font-weight="700" fill="#8d490b">切武过渡态（0.25s 切武弧）</text>
+  <text x="480" y="325" text-anchor="middle" font-size="9.1" fill="#142747">触发 ChangeShaChiWeapon 弧线动画</text>
+  <text x="480" y="341" text-anchor="middle" font-size="9.0" fill="#4f607a">主/副武装图标沿轨道互换位置与缩放</text>
+  <text x="480" y="356" text-anchor="middle" font-size="8.8" fill="#8d490b">动效结束立即回到干净常态视图</text>
+
+  <rect x="640" y="288" width="292" height="76" rx="7" fill="#f3f7ff" stroke="#b9ccef"/>
+  <text x="786" y="307" text-anchor="middle" font-size="10.0" font-weight="700" fill="#2049b8">暗源耗尽态（T_Forbidden）</text>
+  <text x="786" y="325" text-anchor="middle" font-size="9.1" fill="#142747">SpiritShadow = 0 叠加 T_Forbidden 禁标</text>
+  <text x="786" y="341" text-anchor="middle" font-size="9.0" fill="#4f607a">图标同步降低缩放与不透明度（0.4×/0.3×）</text>
+  <text x="786" y="356" text-anchor="middle" font-size="8.8" fill="#2049b8">目标破防时 0 耗处决仍可即时触发</text>
+</svg>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m6_shaqi_catalog.png" alt="UE 5.8 编辑器实拍：DA_PBZ_ShaqiWeaponCatalog 数据资产，默认双槽配置为 BrutalAxe 与 TieKuangQuanTao，展示主副骨骼挂点与音画引用">
+        </button>
+        <figcaption><strong>UE 5.8 编辑器 · <code>DA_PBZ_ShaqiWeaponCatalog</code>：</strong><code>DefaultSlot0 = BrutalAxe</code>、<code>DefaultSlot1 = TieKuangQuanTao</code>，统一配置主副骨骼槽挂点与技能音轨。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_deck_switch_cooldown.png" alt="M6 实机定格：按 2 键由巨凶斧切换至铁狂拳套瞬间，右下两列 HUD 呈现 Col 2 0.25s 弧线换位与 M_PBZ_UI_ItemFill 暗源液面球">
+        </button>
+        <figcaption><strong>实机定格 · 战中键位 <code>2</code> 切武弧：</strong>右下 Col 2 呈现 <code>-45°</code> 倾斜武装图标、<code>0.25 s</code> <code>ChangeShaChiWeapon</code> 换位动画与 <code>spirtiShadow</code> 漩涡液面。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ==================== 03 巨凶斧变速蓄力与蓝红手闪 ==================== -->
+  <section id="sec-axe">
+    <div class="num"><span>03</span> 巨凶斧：0.4× 变速蓄力、蓝/红手部升档与破防处决</div>
+    <h2>重斧蓄力为什么不能匀速播完？变速曲线、hand_r 双色提示与冲刺变招</h2>
+    <p>
+      重武器蓄力如果匀速播完一段前摇，很容易显得像卡动作；必须把蓄力段压慢、把升档节拍打清楚。巨凶斧接入切线变速曲线（蓄力中段减速至 <strong><code>0.4×</code></strong>），并把一次按住拆成四个明确的节点：
+    </p>
+    <ul>
+      <li><strong><code>MinDuration</code>（原轴 <code>1.4319 s</code> / 输入约 <code>1.389 s</code>）：</strong>到达最小蓄力点时重采样玩家是否仍在按住按键。此前松手会记为待释放标记，一到阈值立刻斩出 <code>Release1</code>，避免松手吞输入或卡在举斧态；蓄力前摇还带有 <code>0.4641–0.9281 s</code> <code>DamageIgnoreBreak</code> 弹反帧与 <code>Lv3</code> 霸体抗打断。</li>
+      <li><strong>一阶升档蓝闪（原轴 <code>1.7010 s</code> / 实测输入 <code>1.886 s</code>）：</strong>在右手骨骼 <code>hand_r</code> 触发蓝闪 <code>NS_PBZ_M6_Axe_ChargeAlert_Blue</code> + <code>Prompt01</code> 提示音 + 镜头微推进与手柄震动；此时松手释放两连 <code>Release2</code>（附带 <code>R = 300 cm</code> 冲击波）。</li>
+      <li><strong>二阶满档红闪（原轴 <code>2.1789 s</code> / 实测输入 <code>2.825 s</code>）：</strong>在 <code>hand_r</code> 触发红闪 <code>NS_PBZ_M6_Axe_ChargeAlert_Red</code> + <code>Prompt02</code>；若携带 <code>FastCharge</code> 强化，蓄力倍率提高，可以更早跨入红闪释放三连 <code>Release3</code>；持续按住到原轴 <code>2.4938 s</code>（输入约 <code>3.454 s</code>）则自动强制挥出 <code>Release3</code>，持续蓄力音 <code>Charge2_02</code> 做 <code>0.8 s</code> 淡出。</li>
+      <li><strong>独立冲刺变招 <code>SprintCharge → SprintRelease2 @ 1.6 s</code>：</strong>疾跑中按住副武走独立冲刺蓄力轨道，按满 <code>1.6 s</code> 直接衔接 <code>SprintRelease2</code> 冲阵重劈，无需停步等站立慢蓄。</li>
+    </ul>
+    <p>
+      满蓄 <code>Release3</code> 落地瞬间叠加短促慢放、暗墨尘烟地裂与 <code>R = 500 cm</code> 球体震荡波，配合 <code>TrailStart</code> 多带暗红斧刃拖尾。把敌人杀气打空进入破防态后，贴近会弹出 <code>48×48</code> <code>QTE-Ctrl-L</code>（柔暗圆角方影底座 + <code>NS_QTE_Start/Finish</code> 爆闪），此时发动<strong>零暗源消耗的影杀处决</strong>，并在<strong>命中当帧</strong>返还 <code>+1</code> 暗源（挥空不回能，且拦截重复处决重入）。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 5 · 巨凶斧 0.4× 变速蓄力状态机、蓝/红手闪与冲刺变招分支</span>
+        <small>MinDuration (1.4319s) → 蓝闪 (1.886s) → 红闪 (2.825s) → 自动释放 · SprintRelease2 @ 1.6s 与 0 耗破防处决</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 410" role="img" aria-label="巨凶斧变速蓄力状态机：0.4 倍减速曲线、1.886s 蓝闪与 2.825s 红闪 hand_r 提示、SprintCharge 至 SprintRelease2、Release3 慢放与 R=500 震地、破防 0 耗处决">
+  <defs>
+    <marker id="arr-s4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s4-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+    <marker id="arr-s4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+    </marker>
+  </defs>
+
+  <!-- Top Panel: Variable-Rate Charge Timeline -->
+  <rect x="14" y="16" width="932" height="222" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="480" y="37" text-anchor="middle" font-size="11.6" font-weight="700" fill="#8d490b">① 巨凶斧（BrutalAxe）站立变速蓄力状态机：0.4× 减速曲线与 hand_r 蓝/红闪提示</text>
+
+  <!-- Alert Milestone Badges (Above Timeline) -->
+  <rect x="34" y="50" width="144" height="36" rx="6" fill="#edf1f7" stroke="#9db0ca"/>
+  <text x="106" y="65" text-anchor="middle" font-size="9.4" font-weight="700" fill="#2f4361">0.4× 变速蓄力曲线</text>
+  <text x="106" y="80" text-anchor="middle" font-size="8.6" fill="#4f607a">蓄力中段降速蓄势</text>
+
+  <rect x="190" y="50" width="144" height="36" rx="6" fill="#dbe8ff" stroke="#2049b8" stroke-width="1.4"/>
+  <text x="262" y="65" text-anchor="middle" font-size="9.5" font-weight="700" fill="#163a97">1.886s 蓝闪提示</text>
+  <text x="262" y="80" text-anchor="middle" font-size="8.6" fill="#2049b8">hand_r 蓝光 · Release2</text>
+
+  <rect x="456" y="50" width="144" height="36" rx="6" fill="#fde5dc" stroke="#b82925" stroke-width="1.4"/>
+  <text x="528" y="65" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b82925">2.825s 红闪提示</text>
+  <text x="528" y="80" text-anchor="middle" font-size="8.6" fill="#873030">hand_r 红光 · Release3</text>
+
+  <!-- Vertical Dashed Alert Markers -->
+  <line x1="262" y1="86" x2="262" y2="150" stroke="#2049b8" stroke-width="1.6" stroke-dasharray="4,3"/>
+  <line x1="528" y1="86" x2="528" y2="150" stroke="#b82925" stroke-width="1.6" stroke-dasharray="4,3"/>
+
+  <!-- Timeline Segments -->
+  <rect x="34" y="102" width="228" height="46" rx="6" fill="#edf1f7" stroke="#9db0ca"/>
+  <text x="148" y="121" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">提斧蓄势：0 → 1.886s</text>
+  <text x="148" y="138" text-anchor="middle" font-size="8.8" fill="#4f607a">播放速率 1.0× → 0.4× 减速</text>
+
+  <rect x="262" y="102" width="266" height="46" rx="6" fill="#eaf1ff" stroke="#2049b8"/>
+  <text x="395" y="121" text-anchor="middle" font-size="9.8" font-weight="700" fill="#2049b8">二阶蓝闪窗：1.886s → 2.825s</text>
+  <text x="395" y="138" text-anchor="middle" font-size="8.8" fill="#163a97">保持 0.4× 慢蓄 · 松键转入 Release2</text>
+
+  <rect x="528" y="102" width="194" height="46" rx="6" fill="#fde5dc" stroke="#b82925"/>
+  <text x="625" y="121" text-anchor="middle" font-size="9.8" font-weight="700" fill="#b82925">满蓄红闪：≥ 2.825s</text>
+  <text x="625" y="138" text-anchor="middle" font-size="8.8" fill="#873030">松键或蓄满自动触发终结斩</text>
+
+  <line x1="722" y1="125" x2="744" y2="125" stroke="#b82925" stroke-width="2" marker-end="url(#arr-s4-r)"/>
+
+  <!-- Release3 Highlight Box -->
+  <rect x="746" y="50" width="184" height="98" rx="8" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+  <text x="838" y="71" text-anchor="middle" font-size="10.4" font-weight="700" fill="#b82925">Release3 终结重劈</text>
+  <text x="838" y="90" text-anchor="middle" font-size="9.0" fill="#142747">命中慢放（顿帧与时缓）</text>
+  <text x="838" y="108" text-anchor="middle" font-size="9.0" fill="#b82925">R = 500 cm 球体震地波</text>
+  <text x="838" y="126" text-anchor="middle" font-size="8.8" fill="#4f607a">碎岩尘烟扩散 · 高额削韧</text>
+  <text x="838" y="141" text-anchor="middle" font-size="8.6" fill="#873030">消耗 SpiritShadow 暗源</text>
+
+  <!-- 3 Release Tier Summary Cards -->
+  <rect x="34" y="164" width="282" height="60" rx="7" fill="#fff" stroke="#bcc9dc"/>
+  <text x="175" y="184" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">松键 &lt; 1.886s → Release1</text>
+  <text x="175" y="201" text-anchor="middle" font-size="8.9" fill="#4f607a">快速收势重劈 · R = 300 cm 范围震荡</text>
+  <text x="175" y="216" text-anchor="middle" font-size="8.7" fill="#4f607a">适合短窗口打断或残血补刀</text>
+
+  <rect x="330" y="164" width="284" height="60" rx="7" fill="#f3f7ff" stroke="#7ea2e6"/>
+  <text x="472" y="184" text-anchor="middle" font-size="9.8" font-weight="700" fill="#2049b8">1.886s–2.825s → Release2</text>
+  <text x="472" y="201" text-anchor="middle" font-size="8.9" fill="#142747">hand_r 蓝闪同步提示 · 中高额削韧</text>
+  <text x="472" y="216" text-anchor="middle" font-size="8.7" fill="#2049b8">兼顾出招节奏与重劈伤害收益</text>
+
+  <rect x="628" y="164" width="302" height="60" rx="7" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <text x="779" y="184" text-anchor="middle" font-size="9.8" font-weight="700" fill="#b82925">≥ 2.825s → Release3（满蓄）</text>
+  <text x="779" y="201" text-anchor="middle" font-size="8.9" fill="#142747">hand_r 红闪提示 · 慢放演出 + R=500 震地</text>
+  <text x="779" y="216" text-anchor="middle" font-size="8.7" fill="#873030">大范围压制与击破敌方架势的核心重招</text>
+
+  <!-- Bottom-Left: SprintCharge -> SprintRelease2 -->
+  <rect x="14" y="252" width="492" height="144" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+  <text x="260" y="274" text-anchor="middle" font-size="11.2" font-weight="700" fill="#2049b8">② 冲刺蓄力变招：SprintCharge → SprintRelease2 @ 1.6s</text>
+
+  <rect x="28" y="288" width="134" height="92" rx="7" fill="#fff" stroke="#b9ccef"/>
+  <text x="95" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">疾跑起手蓄力</text>
+  <text x="95" y="326" text-anchor="middle" font-size="8.9" fill="#2049b8" class="mono">SprintCharge</text>
+  <text x="95" y="344" text-anchor="middle" font-size="8.8" fill="#4f607a">疾跑中按住 LCtrl</text>
+  <text x="95" y="361" text-anchor="middle" font-size="8.8" fill="#4f607a">保持前冲移动惯性</text>
+
+  <line x1="162" y1="334" x2="182" y2="334" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-s4-b)"/>
+
+  <rect x="184" y="288" width="142" height="92" rx="7" fill="#dbe8ff" stroke="#2049b8" stroke-width="1.4"/>
+  <text x="255" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#163a97">时间阈值 @ 1.6s</text>
+  <text x="255" y="326" text-anchor="middle" font-size="8.9" fill="#142747">松键或满 1.6s 触发</text>
+  <text x="255" y="344" text-anchor="middle" font-size="8.8" fill="#2049b8">跳过站桩 0.4× 慢段</text>
+  <text x="255" y="361" text-anchor="middle" font-size="8.8" fill="#163a97">中远距离高速拉近</text>
+
+  <line x1="326" y1="334" x2="346" y2="334" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s4-t)"/>
+
+  <rect x="348" y="288" width="144" height="92" rx="7" fill="#edf8f5" stroke="#056b5c"/>
+  <text x="420" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0e5b50" class="mono">SprintRelease2</text>
+  <text x="420" y="326" text-anchor="middle" font-size="8.9" fill="#142747">冲刺二阶跃劈斩</text>
+  <text x="420" y="344" text-anchor="middle" font-size="8.8" fill="#4f607a">大位移前压重击判定</text>
+  <text x="420" y="361" text-anchor="middle" font-size="8.8" fill="#056b5c">落地顺接主刀连段</text>
+
+  <!-- Bottom-Right: Posture-Broken 0-Cost Execution -->
+  <rect x="522" y="252" width="424" height="144" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="734" y="274" text-anchor="middle" font-size="11.2" font-weight="700" fill="#056b5c">③ 破防 0 耗影杀处决（高优先级路由）</text>
+
+  <rect x="536" y="288" width="194" height="92" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="633" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">处决拦截条件</text>
+  <text x="633" y="326" text-anchor="middle" font-size="8.9" fill="#056b5c">目标破防（ShaChi = 0）</text>
+  <text x="633" y="344" text-anchor="middle" font-size="8.8" fill="#4f607a">点按 LCtrl 优先截断蓄力</text>
+  <text x="633" y="361" text-anchor="middle" font-size="8.8" fill="#4f607a">单次受处决标签防重复</text>
+
+  <line x1="730" y1="334" x2="748" y2="334" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s4-t)"/>
+
+  <rect x="750" y="288" width="182" height="92" rx="7" fill="#cdeee6" stroke="#056b5c" stroke-width="1.4"/>
+  <text x="841" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0e5b50">0 耗处决 + 返暗源</text>
+  <text x="841" y="326" text-anchor="middle" font-size="8.9" fill="#142747">不消耗 SpiritShadow</text>
+  <text x="841" y="344" text-anchor="middle" font-size="8.8" fill="#056b5c">巨凶斧专属真伤终结</text>
+  <text x="841" y="361" text-anchor="middle" font-size="8.8" fill="#0e5b50">结算返还 +1 暗源弹药</text>
+</svg>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-axe-exec">
+      <div class="video-head">
+        <b>实机演示 03 · 巨凶斧变速蓄力、蓝/红 hand_r 升档闪光、Release3 震地与 0 耗破防处决</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/M6_Shot_Cover.png">
+          <source src="media/m6_demo_brutal_axe_execution.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="12.63" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">12.63s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row">
+          <span class="deck-phase">看点：0.4× 蓄力节奏里右手依次亮起蓝闪与红闪，Release3 慢放震地打空架势后，0 耗影杀处决返还 +1 暗源</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_axe_execution.png" alt="M6 实机定格：巨凶斧破防后施展 0 耗影杀处决，暗墨尘烟碎石爆发，敌方胸口显现清晰 QTE-Ctrl-L 交互反馈">
+        </button>
+        <figcaption><strong>实机定格 · 巨凶斧 0 耗破防处决：</strong>破防弹出 <code>48×48</code> <code>QTE-Ctrl-L</code>（柔暗方影底座 + 爆闪），命中当帧返还 <code>+1</code> 暗源。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m6_axe_charge_montage.png" alt="UE 5.8 编辑器实拍：AM_PBZ_Shaqi_Axe_Charge 蒙太奇时间轴，显示 0.4x 变速区段以及 MinDuration、蓝闪、红闪与自动释放通知">
+        </button>
+        <figcaption><strong>UE 5.8 编辑器 · <code>AM_PBZ_Shaqi_Axe_Charge</code>：</strong>时间轴上直接标记 <code>1.4319 s</code> 最小蓄力、<code>1.7010 s</code> 蓝闪、<code>2.1789 s</code> 红闪与 <code>2.4938 s</code> 自动释放节点。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/ue_m6_axe_release3_montage.png" alt="UE 5.8 编辑器实拍：AM_PBZ_Shaqi_Axe_Release3 蒙太奇时间轴，标注慢放区间、TrailStart 斧刃拖尾与 R=500 震地冲击波通知">
+        </button>
+        <figcaption><strong>UE 5.8 编辑器 · <code>AM_PBZ_Shaqi_Axe_Release3</code>：</strong>满蓄三连轴配置慢放窗、<code>B_BrutalAxe_Shock500</code> 球体震荡波与落地尘烟通知。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/M6_Shot_Cover.png" alt="M6 实机定格：巨凶斧满蓄重劈与暗红刀光地裂特效，画面右下展示两列战斗 HUD">
+        </button>
+        <figcaption><strong>实机定格 · 巨凶斧满蓄重劈与斧刃拖尾：</strong>低饱和暗红拖尾配合地面碎石微尘，保持招式轮廓与受击反馈清晰可读。</figcaption>
+      </figure>
+    </div>
+
+    <details class="source" id="src-axe-charge">
+      <summary>PBZGameplayAbility_ShaqiWeapon.cpp · 巨凶斧 0.4× 变速蓄力、蓝红手闪升档与 SprintRelease2 分支</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AbilitySystem/Abilities/PBZGameplayAbility_ShaqiWeapon.cpp · BrutalAxe Charge</div>
+      <pre><code class="language-cpp">// Original GA_BrutalAxe_Normal TL Main thresholds (montage seconds; 0.4x slowdown curve):
+// MinDuration = 1.4319s (~1.389s input), Gain #1 Blue = 1.7010s (~1.886s),
+// Gain #2 Red = 2.1789s (~2.825s), Auto ToRelease = 2.4938s (~3.454s).
+void UPBZGameplayAbility_ShaqiWeapon::GainAxeCharge(bool bQuick)
+{
+    AxeChargeLevel = FMath::Clamp(AxeChargeLevel + 1, 1, 3);
+    const bool bIsRedTier = (AxeChargeLevel &gt;= 3);
+    SpawnHandAlertVFX(TEXT("hand_r"), bIsRedTier ? ActiveSpec.AxeChargeAlertRed : ActiveSpec.AxeChargeAlertBlue);
+    PlayAxePromptSFX(bIsRedTier ? ActiveSpec.AxeChargePrompt02 : ActiveSpec.AxeChargePrompt01);
+}
+// Sprint path: bStartedFromSprint routes to AM_PBZ_Shaqi_Axe_SprintCharge -&gt; SprintRelease2 @ 1.6s.</code></pre>
+    </details>
+  </section>
+  <!-- ==================== 04 铁狂拳套：三态蓄力、拳意与 360° 招架反击 ==================== -->
+  <section id="sec-quantao">
+    <div class="num"><span>04</span> 铁狂拳套：双臂挂接、三态互斥蓄力与 360° 招架防反</div>
+    <h2>快节拍压制与防反回能：为什么 Lv0 和 Lv1/Lv2 必须走互斥输出通道？</h2>
+    <p>
+      巨凶斧负责重蓄压制，第二槽的<strong>铁狂拳套</strong>（<code>TieKuangQuanTao</code>，数据表别名 <code>TieGongZhuQuanTao</code>）则负责中近距高频破盾与防反周转。召唤时同时挂载左右双臂模型：主槽 <code>ActiveShaqiWeaponMesh</code> 把左拳套 <code>ShaChi_QuanTao_L</code> 挂在 <code>lowerarm_l</code>，副槽 <code>SecondaryActiveShaqiWeaponMesh</code> 把右拳套 <code>ShaChi_QuanTao_R</code> 挂在 <code>lowerarm_r</code> 并施加 <code>Yaw = 180°</code> 镜像旋转，同时将常规主武溶解入栈。
+    </p>
+    <p>
+      拳套的 <code>A / AA / AAA</code> 三段各自带有独立变速轨道，并按松手时机分成三种输出档位。为了让近身抢帧和远程穿透拳风在打击反馈和视觉层次上完全分开，代码层强制把<strong>近身 <code>Wind + Attack</code></strong> 与<strong>远程 <code>PunchWave</code></strong> 做成严格互斥分支——同一记出拳只走其中一条通道，绝不同帧叠加：
+    </p>
+
+    <div class="data-table">
+      <table>
+        <thead>
+          <tr><th>蓄力档位</th><th>输入与时机判定（A / AA / AAA）</th><th>互斥输出通道</th><th>战斗定位与拳意收益</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong><code>Lv0</code> · 轻点跳帧</strong></td>
+            <td>早于完美窗松手，同轴立刻跳至 <code>AttackStartTime</code>（<code>0.40 / 0.64 / 0.80 s</code>）</td>
+            <td>仅播近身 <code>Wind + Attack</code>（不发 <code>PunchWave</code>）</td>
+            <td>最快起手抢帧，近身打断敌方轻招前摇</td>
+          </tr>
+          <tr>
+            <td><strong><code>Lv1</code> · 持续长按</strong></td>
+            <td>按住走完蓄力姿态自然挥拳</td>
+            <td>仅播远程 <code>PunchWave</code> 空气折射波（<code>(1500, 80, 80) cm</code> 定向盒）+ <code>PreHit</code> 顿帧，关闭近身 <code>Wind + Attack</code></td>
+            <td>中远程稳定破盾，叠加跨招 <code>FistFocus</code>（<code>EnergyCharge_201</code>）</td>
+          </tr>
+          <tr>
+            <td><strong><code>Lv2</code> · 完美松手</strong></td>
+            <td>踩中 <code>PerfectTime</code> 窗松手：<code>A 0.2057–0.3763 s</code> / <code>AA 0.3322–0.6149 s</code> / <code>AAA 0.5836–0.7554 s</code></td>
+            <td>拳面爆发白闪 <code>PowerUp_201</code> + <code>Point</code> 提示音 + <code>Post_201</code>（<code>0.5 s</code>）后处理脉冲 + 强化 <code>PunchWave</code>（关闭近身 <code>Wind + Attack</code>）</td>
+            <td>三连共享仅耗 <code>1</code> 点暗源；快速叠满跨招 <code>FistFocus</code>（<code>EnergyCharge_202</code>）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>
+      围绕资源周转，铁狂拳套还提供两项关键机制：一是跨招持续的<strong>拳意（<code>FistFocus</code>）</strong>增益，蓄力或防反叠满后让下一次拳套起手<strong>免暗源消耗（免费首拳）</strong>；二是 <strong><code>360° GuardPoint</code> 招架防反</strong>——开启架势后对四周来袭开放弹反窗，一旦受击立刻切入无敌 <code>Counter_01</code> 反击出拳，爆发纯空气折射冲击波与金属弹反音，打出高额反击伤并<strong>返还 <code>+1</code> 暗源</strong>、直接叠满拳意（若晚帧受击则退化为 <code>Block_L/R</code> 常规格挡后撤）。将敌人打至破防后可 0 耗发动专属处决 <strong><code>Execution_02</code></strong> 回暗源；暗源归 0 且无免费首拳时按键，触发空弹提示音与 HUD <code>T_Forbidden</code> / <code>NoshaqiBullet</code> 抖动反馈。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 6 · 铁狂拳套三态互斥蓄力（Lv0 / Lv1 / Lv2）与 360° GuardPoint 招架反击</span>
+        <small>ShaChi_QuanTao_L/R 双臂挂接 · Lv0 跳帧近战 vs Lv1/Lv2 互斥 (1500,80,80) 拳风 · FistFocus 与 +1 暗源防反</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 410" role="img" aria-label="铁狂拳套三阶蓄力与 360 度招架防反：Lv0 跳帧触发 Wind+Attack、Lv1 长按与 Lv2 PerfectTime 白闪 PowerUp_201 触发互斥 PunchWave 1500x80x80 定向盒、FistFocus、360 度 GuardPoint 返 1 暗源与 Execution_02">
+  <defs>
+    <marker id="arr-s5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+    <marker id="arr-s5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#8d490b"/>
+    </marker>
+    <marker id="arr-s5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#b82925"/>
+    </marker>
+  </defs>
+
+  <!-- Top Panel: 3-Tier Charge & Strict Mutual Exclusion -->
+  <rect x="14" y="16" width="932" height="222" rx="10" fill="#f3f0ff" stroke="#7c5ce6"/>
+  <text x="480" y="37" text-anchor="middle" font-size="11.6" font-weight="700" fill="#5236b8">① 铁狂拳套（TieKuangQuanTao）三阶蓄力分流与近/远程拳风互斥</text>
+
+  <!-- Tier 0: Tap Jump -> Wind + Attack ONLY -->
+  <rect x="28" y="50" width="206" height="96" rx="7" fill="#fff" stroke="#bcc9dc"/>
+  <text x="131" y="70" text-anchor="middle" font-size="10.1" font-weight="700" fill="#142747">Lv0 点按速拳（跳帧直出）</text>
+  <text x="131" y="88" text-anchor="middle" font-size="9.0" fill="#4f607a">短按 LCtrl 跳过蓄力前摇</text>
+  <text x="131" y="105" text-anchor="middle" font-size="9.0" font-weight="700" fill="#2049b8">触发 Wind + Attack 近身风压</text>
+  <text x="131" y="122" text-anchor="middle" font-size="8.9" fill="#4f607a">近距快节奏压制，不发远程拳风</text>
+  <text x="131" y="138" text-anchor="middle" font-size="8.7" fill="#5236b8">ShaChi_QuanTao_L/R 双臂齐显</text>
+
+  <line x1="234" y1="98" x2="254" y2="98" stroke="#2049b8" stroke-width="2" marker-end="url(#arr-s5-b)"/>
+
+  <!-- Tier 1: Hold -> Exclusive PunchWave -->
+  <rect x="256" y="50" width="208" height="96" rx="7" fill="#eaf1ff" stroke="#2049b8"/>
+  <text x="360" y="70" text-anchor="middle" font-size="10.1" font-weight="700" fill="#2049b8">Lv1 长按蓄力重拳</text>
+  <text x="360" y="88" text-anchor="middle" font-size="9.0" fill="#142747">持续按住 LCtrl 积蓄劲力</text>
+  <text x="360" y="105" text-anchor="middle" font-size="9.0" font-weight="700" fill="#b82925">转入互斥 PunchWave 通道</text>
+  <text x="360" y="122" text-anchor="middle" font-size="8.9" fill="#4f607a">与近身 Wind+Attack 严格互斥</text>
+  <text x="360" y="138" text-anchor="middle" font-size="8.7" fill="#056b5c">蓄力期同步开启 360° 招架窗</text>
+
+  <line x1="464" y1="98" x2="484" y2="98" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s5-g)"/>
+
+  <!-- Tier 2: PerfectTime White Flash -> Empowered PunchWave -->
+  <rect x="486" y="50" width="224" height="96" rx="7" fill="#fff2d9" stroke="#d99a26" stroke-width="1.5"/>
+  <text x="598" y="70" text-anchor="middle" font-size="10.1" font-weight="700" fill="#8d490b">Lv2 PerfectTime 白闪松键</text>
+  <text x="598" y="88" text-anchor="middle" font-size="9.0" fill="#142747">精准松键触发白闪 PowerUp_201</text>
+  <text x="598" y="105" text-anchor="middle" font-size="9.0" fill="#5236b8">同步激活 FistFocus 聚气增益</text>
+  <text x="598" y="122" text-anchor="middle" font-size="8.9" font-weight="700" fill="#b82925">发射强化互斥 PunchWave</text>
+  <text x="598" y="138" text-anchor="middle" font-size="8.7" fill="#5e401c">仅走远程通道，不叠近身风压</text>
+
+  <line x1="710" y1="98" x2="732" y2="98" stroke="#b82925" stroke-width="2" marker-end="url(#arr-s5-r)"/>
+
+  <!-- Exclusive PunchWave Output -->
+  <rect x="734" y="50" width="198" height="96" rx="7" fill="#fdf0ef" stroke="#b82925" stroke-width="1.6"/>
+  <text x="833" y="70" text-anchor="middle" font-size="10.1" font-weight="700" fill="#b82925">PunchWave 穿透拳风</text>
+  <text x="833" y="88" text-anchor="middle" font-size="9.0" fill="#142747">Lv1 / Lv2 共用远程互斥通道</text>
+  <text x="833" y="105" text-anchor="middle" font-size="9.0" font-weight="700" fill="#b82925">定向盒 (1500, 80, 80) cm</text>
+  <text x="833" y="122" text-anchor="middle" font-size="8.9" fill="#4f607a">沿前向直线穿透沿途多目标</text>
+  <text x="833" y="138" text-anchor="middle" font-size="8.7" fill="#873030">气浪折射特效随命中即时结算</text>
+
+  <!-- Mutual Exclusion & Geometry Summary Bar -->
+  <rect x="28" y="158" width="904" height="66" rx="7" fill="#fff" stroke="#7c5ce6"/>
+  <text x="480" y="177" text-anchor="middle" font-size="10.0" font-weight="700" fill="#142747">特效通道互斥约束与 (1500, 80, 80) cm 定向盒判定规格</text>
+
+  <rect x="40" y="187" width="276" height="28" rx="5" fill="#f3f7ff" stroke="#b9ccef"/>
+  <text x="178" y="205" text-anchor="middle" font-size="8.9" font-weight="700" fill="#2049b8">Lv0 点按：仅播 Wind + Attack 近身风压</text>
+
+  <rect x="330" y="187" width="294" height="28" rx="5" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <text x="477" y="205" text-anchor="middle" font-size="8.9" font-weight="700" fill="#b82925">Lv1 / Lv2：互斥 PunchWave (长1500×宽80×高80)</text>
+
+  <rect x="638" y="187" width="282" height="28" rx="5" fill="#e2f6f1" stroke="#056b5c"/>
+  <text x="779" y="205" text-anchor="middle" font-size="8.9" font-weight="700" fill="#0e5b50">FistFocus 增益强化后续拳劲与连段节奏</text>
+
+  <!-- Bottom-Left: 360 GuardPoint Parry Counter -->
+  <rect x="14" y="252" width="542" height="144" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="285" y="274" text-anchor="middle" font-size="11.2" font-weight="700" fill="#056b5c">② 360° GuardPoint 招架防反（蓄力全向防护 · 反打返 +1 暗源）</text>
+
+  <rect x="28" y="288" width="156" height="92" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="106" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">360° 全向招架窗</text>
+  <text x="106" y="326" text-anchor="middle" font-size="8.9" fill="#056b5c" class="mono">GuardPoint (360°)</text>
+  <text x="106" y="344" text-anchor="middle" font-size="8.8" fill="#4f607a">蓄力阶段自带全周招架</text>
+  <text x="106" y="361" text-anchor="middle" font-size="8.8" fill="#4f607a">不限正面锥角防侧背击</text>
+
+  <line x1="184" y1="334" x2="204" y2="334" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s5-t)"/>
+
+  <rect x="206" y="288" width="160" height="92" rx="7" fill="#cdeee6" stroke="#056b5c" stroke-width="1.4"/>
+  <text x="286" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0e5b50">受击触发招架防反</text>
+  <text x="286" y="326" text-anchor="middle" font-size="8.9" fill="#142747">吃招免伤并触发反震</text>
+  <text x="286" y="344" text-anchor="middle" font-size="8.8" fill="#056b5c">立刻返还 +1 SpiritShadow</text>
+  <text x="286" y="361" text-anchor="middle" font-size="8.8" fill="#0e5b50">直接转入防反重拳反击</text>
+
+  <line x1="366" y1="334" x2="386" y2="334" stroke="#056b5c" stroke-width="2" marker-end="url(#arr-s5-t)"/>
+
+  <rect x="388" y="288" width="154" height="92" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="465" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">以攻代守资源续航</text>
+  <text x="465" y="326" text-anchor="middle" font-size="8.9" fill="#5236b8">主动迎击换取暗源回充</text>
+  <text x="465" y="344" text-anchor="middle" font-size="8.8" fill="#4f607a">反击重拳高额削减架势</text>
+  <text x="465" y="361" text-anchor="middle" font-size="8.8" fill="#4f607a">快速打空敌方杀气进处决</text>
+
+  <!-- Bottom-Right: Execution_02 -->
+  <rect x="572" y="252" width="374" height="144" rx="10" fill="#fffaf0" stroke="#e4c995"/>
+  <text x="759" y="274" text-anchor="middle" font-size="11.2" font-weight="700" fill="#8d490b">③ 铁狂专属影杀处决：Execution_02</text>
+
+  <rect x="586" y="288" width="164" height="92" rx="7" fill="#fff" stroke="#e4c995"/>
+  <text x="668" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#142747">破防触发 QTE-Ctrl-L</text>
+  <text x="668" y="326" text-anchor="middle" font-size="8.9" fill="#8d490b">目标破防（ShaChi = 0）</text>
+  <text x="668" y="344" text-anchor="middle" font-size="8.8" fill="#4f607a">0 消耗 SpiritShadow</text>
+  <text x="668" y="361" text-anchor="middle" font-size="8.8" fill="#4f607a">柔影图标 + 起止瞬时爆闪</text>
+
+  <line x1="750" y1="334" x2="768" y2="334" stroke="#8d490b" stroke-width="2" marker-end="url(#arr-s5-g)"/>
+
+  <rect x="770" y="288" width="162" height="92" rx="7" fill="#ffe6b5" stroke="#8d490b" stroke-width="1.4"/>
+  <text x="851" y="308" text-anchor="middle" font-size="9.8" font-weight="700" fill="#5e401c" class="mono">Execution_02</text>
+  <text x="851" y="326" text-anchor="middle" font-size="8.9" fill="#142747">双铁拳连轰终结动作</text>
+  <text x="851" y="344" text-anchor="middle" font-size="8.8" fill="#8d490b">真伤结算 + 返 +1 暗源</text>
+  <text x="851" y="361" text-anchor="middle" font-size="8.8" fill="#5e401c">单次受处决标签防重复</text>
+</svg>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-quantao-combo">
+      <div class="video-head">
+        <b>实机演示 04 · 键位 2 切换铁狂拳套、Lv0/Lv1/Lv2 PerfectTime 白闪三连与 1500cm 拳风</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m6_quantao_charge_combo.png">
+          <source src="media/m6_demo_deck_switch_quantao_combo.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="7.83" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">7.83s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row">
+          <span class="deck-phase">看点：右下 Col 2 播放 0.25s 切武弧切出铁狂拳套，随后观察 A/AA/AAA 三段 PerfectTime 白闪与空气折射拳波</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="video-board" id="demo-quantao-gp">
+      <div class="video-head">
+        <b>实机演示 05 · 铁狂拳套 360° GuardPoint 招架反击（+1 暗源）、Execution_02 处决与空弹反馈</b>
+        <span class="badge-clean">CLEAN GAMEPLAY · DEBUG HUD OFF · GAME AUDIO</span>
+      </div>
+      <div class="video-stage">
+        <video preload="metadata" playsinline poster="media/shot_m6_quantao_guardpoint_parry.png">
+          <source src="media/m6_demo_quantao_guardpoint_exec.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="video-deck">
+        <div class="deck-row">
+          <button type="button" class="deck-btn deck-play">播放</button>
+          <button type="button" class="deck-btn deck-mute" aria-label="静音或取消静音" aria-pressed="false">静音</button>
+          <input type="range" class="deck-scrub" min="0" max="9.37" step="0.02" value="0" aria-label="视频进度条">
+          <span class="deck-time"><span class="deck-stamp">0.00</span> / <span class="deck-dur">9.37s</span></span>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.25" aria-pressed="false">0.25×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="0.5" aria-pressed="false">0.5×</button>
+          <button type="button" class="deck-btn deck-speed" data-rate="1" aria-pressed="true">1×</button>
+          <button type="button" class="deck-btn deck-full">全屏</button>
+        </div>
+        <div class="deck-row">
+          <span class="deck-phase">看点：360° GuardPoint 弹反枪兵突刺并回充 +1 暗源与满层 FistFocus，接 Execution_02 处决，再展示零暗源空弹横抖与 T_Forbidden</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ue-grid">
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_quantao_charge_combo.png" alt="M6 实机定格：铁狂拳套完美窗松手触发 PowerUp_201 白闪与独立 PunchWave 空气折射拳波">
+        </button>
+        <figcaption><strong>实机定格 · 拳套 <code>Lv2</code> 白闪与独立 <code>PunchWave</code>：</strong>互斥分支下仅走远程拳波通道，<code>(1500, 80, 80) cm</code> 定向盒穿透前方目标。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_quantao_guardpoint_parry.png" alt="M6 实机定格：铁狂拳套 360° GuardPoint 招架瞬间爆发空气折射冲击波与双拳赤红拳意缠绕">
+        </button>
+        <figcaption><strong>实机定格 · <code>360° GuardPoint</code> 招架反击：</strong>窗口内截获攻击爆发空气折射波，触发 <code>Counter_01</code> 反击并返还 <code>+1</code> 暗源。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_quantao_execution.png" alt="M6 实机定格：铁狂拳套破防后发动 Execution_02 专属影杀处决，贴臂拳风与碎石微尘爆发">
+        </button>
+        <figcaption><strong>实机定格 · 铁狂拳套 <code>Execution_02</code> 处决：</strong>0 暗源发动并在命中当帧回充暗源，配合 <code>48×48</code> <code>QTE-Ctrl-L</code>（柔暗方影底座 + <code>NS_QTE_Finish</code> 爆闪）。</figcaption>
+      </figure>
+      <figure class="ue">
+        <button type="button" class="photo">
+          <img src="media/shot_m6_shaqi_depleted_fail.png" alt="M6 实机定格：暗源归零时再次按键触发空弹提示，右下 Col 2 展示 T_Forbidden 暗化与 BulletNum 为 0">
+        </button>
+        <figcaption><strong>实机定格 · 零暗源空弹反馈与 <code>T_Forbidden</code>：</strong>暗源耗尽后 Col 2 保持清晰白框与 <code>BulletNum = 0</code>，不可用态叠加 <code>T_Forbidden</code> 并触发横抖。</figcaption>
+      </figure>
+    </div>
+
+    <figure class="ue" style="margin-top:16px;">
+      <button type="button" class="photo">
+        <img src="media/ue_m6_quantao_montage.png" alt="UE 5.8 编辑器实拍：铁狂拳套动画蒙太奇时间轴，清晰标注 PerfectTime 完美松手窗口、GuardPoint 360° 弹反窗与 PunchWave 通知">
+      </button>
+      <figcaption><strong>UE 5.8 编辑器 · 铁狂拳套蒙太奇时间轴：</strong>在蒙太奇上原生嵌入 <code>UANS_PBZShaqiPerfectTimeWindow</code>、<code>UANS_PBZShaqiGuardPointWindow</code> 与 <code>(1500, 80, 80)</code> 拳波触发器，保证变速跳转与窗体严格同步。</figcaption>
+    </figure>
+
+    <details class="source" id="src-quantao-gp">
+      <summary>PBZGameplayAbility_ShaqiWeapon.cpp · 铁狂拳套三态互斥分派与 360° GuardPoint 返暗源逻辑</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/AbilitySystem/Abilities/PBZGameplayAbility_ShaqiWeapon.cpp · QuanTao Charge &amp; GuardPoint</div>
+      <pre><code class="language-cpp">// Strict branch mutual exclusion:
+// Lv0 tap jumps immediately to AttackStartTime (A:0.40s / AA:0.64s / AAA:0.80s) -> Wind + Attack ONLY.
+// Lv1 hold / Lv2 PerfectTime release -> PunchWave (1500x80x80 oriented box) ONLY, Wind + Attack suppressed.
+bool UPBZGameplayAbility_ShaqiWeapon::HandleGuardPointIncomingHit(AActor* Attacker, bool bForcePerfectCounter)
+{
+    if (!IsActive() || CurrentPhase != EPBZShaqiAbilityPhase::GuardPointStance) return false;
+    const bool bPerfect = bForcePerfectCounter || bGuardPointPerfectWindowOpen
+        || (GuardPointElapsedSec &lt;= ActiveGuardPointPerfectWindowSec + KINDA_SMALL_NUMBER);
+    if (bPerfect) { EnterGuardPointCounterPhase(Attacker); return true; } // Invulnerable Counter_01 (+1 SpiritShadow)
+    if (bGuardPointLateBlockWindowOpen || GuardPointElapsedSec &lt;= ActiveGuardPointLateBlockWindowSec + KINDA_SMALL_NUMBER)
+    { EnterGuardPointRecoilPhase(Attacker); return true; }                 // Late Block_L/R recoil
+    return false;
+}</code></pre>
+    </details>
+  </section>
+  <!-- ==================== 05 两列战斗 HUD、破防提示与开局资源预热 ==================== -->
+  <section id="sec-hud-vfx">
+    <div class="num"><span>05</span> 两列战斗 HUD 分区、破防交互提示与开局资源预热</div>
+    <h2>右侧两列怎么分工？破防 QTE 仲裁与消除首招卡顿的分帧预热设计</h2>
+    <p>
+      把双药槽、主武绝技和影之武装同时塞进战斗界面时，最怕信息混在一起让玩家余光分不清冷却和资源。<code>UPBZCombatHUDWidget</code> 采用严格只读观测模式——不写入任何战斗逻辑，只订阅 GAS 属性和状态标签，把右下角战斗簇清晰拆成两列（总宽 <code>400px</code>，列间距 <code>162px</code>），配合键鼠原生键帽（<code>Key_Q/1/2/LCtrl/R/T</code>）自动随输入设备切换：
+    </p>
+
+    <h3>5.1 右侧两列 HUD 分区与 <code>48×48</code> 破防交互提示</h3>
+    <ul>
+      <li><strong>Col 1（主武器 + 集成 <code>Q</code> 绝技）：</strong>主备两把常规武器以层叠菱形排布，主槽背板配不透明深黑衬底，让 0 层暗牛血红 <code>(0.147, 0.033, 0.033)</code> 在亮场景里依然好辨认；<code>M_PBZ_UI_PureShaChi</code>（<code>BLEND_Additive</code>）绘制紫色充能、弯月液面与满层 <code>2 Hz</code> 呼吸脉动；纯极坐标材质 <code>M_PBZ_UI_CdBar</code>（半径 <code>0.40..0.53</code>，<code>#5E0000</code> 残余弧 + <code>#FFFFFF</code> 12 点钟顺时针就绪扫掠）专用于 Col 1 主武切武冷却 <code>cd2</code>。</li>
+      <li><strong>Col 2（影之武装 + 暗源漩涡球）：</strong>主备槽采用 <code>-45°</code> 倾斜武装图标，切换时播放 <code>0.25 s</code> <code>ChangeShaChiWeapon</code> 弧线换位，出招触发 <code>0.20 s</code> <code>shaqiattack</code> 弹跳缩放，空弹触发 <code>1.001 s</code> <code>NoshaqiBullet</code> 横抖；不可用态叠加 <code>T_Forbidden</code> 暗化（0 暗源保持清晰白框与整数 <code>BulletNum = 0</code>）。下方由 <code>M_PBZ_UI_ItemFill</code>（<code>ItemRatioRemap=(0,1,0.21,0.745)</code> 纵切液面 + <code>T_UI_SwipeLine_001</code> 水平亮线）同时驱动暗源 <code>spirtiShadow</code> 漩涡球与左下 <code>R/T</code> 双药液面槽。</li>
+      <li><strong><code>48×48</code> 破防交互提示：</strong>普通处决呈现裸 <code>48×48</code> 白色 <code>QTE-E</code> 图标；影杀处决呈现 <code>48×48</code> <code>QTE-Ctrl-L</code>，由 <code>M_PBZ_UI_QTEInputIcon</code> 绘制柔暗圆角方影底座，并在出现与结束瞬间由 <code>M_PBZ_UI_QTEBurst</code> 触发 <code>NS_QTE_Start</code> / <code>NS_QTE_Finish</code> 爆闪。同一目标同时满足两种处决时严格按 <code>ShachiWeapon &gt; Execution</code> 优先级仲裁，避免双提示重叠。</li>
+    </ul>
+
+    <h3>5.2 <code>UPBZM6PrewarmSubsystem</code>：开局分帧预热与 GC 安全回收</h3>
+    <p>
+      动作游戏里最伤手感的隐性卡顿，往往发生在玩家冷启动后第一次蓄力白闪或第一次挥出拳风：如果 Niagara 粒子系统、材质着色器（ShaderMap / PSO）和副武骨骼网格等到首次施放才按需加载编译，不仅画面会掉帧，白闪提示还会比判定晚出几十毫秒，直接打乱完美松手的节拍。
+    </p>
+    <p>
+      为此，<code>APBZCombatGameMode::BeginPlay()</code> 会自动启动 <strong><code>UPBZM6PrewarmSubsystem</code></strong>：把药品与影之武装目录里引用的材质实例、粒子系统、骨骼网格与音频资产加入队列，分帧完成异步加载与渲染资源编译，并用临时探针组件触发一遍初始化；全部就绪后立即调用 <code>ReleaseProbes()</code> 销毁探针并清空强引用，保证战中首次施放直接命中缓存，同时不给 GC 留下悬空对象。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>图 7 · 右侧两列战斗 HUD 分区、破防交互提示与开局资源预热流程</span>
+        <small>Col 1 主武+Q 充能+cd2 / Col 2 -45° 武装+暗源液面球 / 48×48 QTE 仲裁 · 开局分帧预热与探针回收</small>
+      </div>
+      <div class="arch-svg">
+        <svg viewBox="0 0 960 415" role="img" aria-label="右侧两列战斗 HUD 分区、破防即时交互提示、Niagara 特效生命周期与 UPBZM6PrewarmSubsystem 开局预热及 GC 安全">
+  <defs>
+    <marker id="arr-s6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#2049b8"/>
+    </marker>
+    <marker id="arr-s6-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#056b5c"/>
+    </marker>
+  </defs>
+
+  <!-- Top Panel: Right Two-Column Combat HUD & Instant Execution Prompts -->
+  <rect x="14" y="14" width="932" height="228" rx="10" fill="#f3f7ff" stroke="#c8d9f8"/>
+  <text x="480" y="36" text-anchor="middle" font-size="11.6" font-weight="700" fill="#2049b8">① 右侧两列战斗 HUD 分区（400px 两列簇 / 162px 栏距）与破防即时交互提示</text>
+
+  <!-- Card 1: Col 1 Main Weapon & Q Glow -->
+  <rect x="28" y="48" width="282" height="182" rx="8" fill="#fff" stroke="#b9ccef"/>
+  <rect x="40" y="58" width="258" height="26" rx="5" fill="#eaf1ff" stroke="#7ea2e6"/>
+  <text x="169" y="75" text-anchor="middle" font-size="10.0" font-weight="700" fill="#163a97">Col 1：主武器 + Q 发光 + cd2</text>
+
+  <text x="169" y="104" text-anchor="middle" font-size="9.4" font-weight="700" fill="#b82925" class="mono">M_PBZ_UI_PureShaChi</text>
+  <text x="169" y="122" text-anchor="middle" font-size="9.0" fill="#142747">Q 满杀气发光（暗红 → 纯白 2Hz 脉冲）</text>
+  <line x1="48" y1="134" x2="290" y2="134" stroke="#d1dceb" stroke-width="1"/>
+  <text x="169" y="152" text-anchor="middle" font-size="9.2" font-weight="700" fill="#2049b8">cd2 主武切换条（M_PBZ_UI_CdBar）</text>
+  <text x="169" y="170" text-anchor="middle" font-size="8.9" fill="#4f607a">独立承载主武器切换与杀气条状态</text>
+  <text x="169" y="188" text-anchor="middle" font-size="8.9" fill="#056b5c">Key_Q / Key_1 键帽贴图实时联动</text>
+  <text x="169" y="208" text-anchor="middle" font-size="8.8" fill="#4f607a">动态子控件全挂 UPROPERTY(Transient)</text>
+
+  <!-- Card 2: Col 2 Shadow Armament & Swirl Meniscus Orb -->
+  <rect x="326" y="48" width="314" height="182" rx="8" fill="#fffaf0" stroke="#e4c995"/>
+  <rect x="338" y="58" width="290" height="26" rx="5" fill="#ffe6b5" stroke="#8d490b"/>
+  <text x="483" y="75" text-anchor="middle" font-size="10.0" font-weight="700" fill="#5e401c">Col 2：-45° 武装 + 液面球 + T_Forbidden</text>
+
+  <text x="483" y="104" text-anchor="middle" font-size="9.3" font-weight="700" fill="#8d490b">-45° 倾斜武装主图标 + 副槽常驻预览</text>
+  <text x="483" y="122" text-anchor="middle" font-size="9.0" fill="#056b5c">切武时触发 0.25s ChangeShaChiWeapon 弧</text>
+  <line x1="346" y1="134" x2="620" y2="134" stroke="#e4c995" stroke-width="1"/>
+  <text x="483" y="152" text-anchor="middle" font-size="9.3" font-weight="700" fill="#5236b8" class="mono">M_PBZ_UI_ItemFill (spirtiShadow)</text>
+  <text x="483" y="170" text-anchor="middle" font-size="8.9" fill="#142747">T_UI_SwipeLine_001 旋转液面 + BulletNum 整数</text>
+  <text x="483" y="188" text-anchor="middle" font-size="8.9" fill="#b82925">暗源 = 0 叠 T_Forbidden 禁标（0.4× / 0.3×）</text>
+  <text x="483" y="208" text-anchor="middle" font-size="8.8" fill="#4f607a">Key_2 / Key_LCtrl 键帽随当前槽位更新</text>
+
+  <!-- Card 3: Execution QTE Prompts & Dual Medicine Slots -->
+  <rect x="656" y="48" width="276" height="182" rx="8" fill="#fdf0ef" stroke="#ecc5c3"/>
+  <rect x="668" y="58" width="252" height="26" rx="5" fill="#fde5dc" stroke="#b82925"/>
+  <text x="794" y="75" text-anchor="middle" font-size="10.0" font-weight="700" fill="#b82925">破防交互提示与左下双药槽</text>
+
+  <text x="794" y="104" text-anchor="middle" font-size="9.2" font-weight="700" fill="#b82925">QTE-E：裸白 48×48 常规处决图标</text>
+  <text x="794" y="122" text-anchor="middle" font-size="8.9" fill="#142747">QTE-Ctrl-L：M_PBZ_UI_QTEInputIcon 柔影</text>
+  <line x1="676" y1="134" x2="912" y2="134" stroke="#ecc5c3" stroke-width="1"/>
+  <text x="794" y="152" text-anchor="middle" font-size="9.0" font-weight="700" fill="#873030">NS_QTE_Start / Finish 起止瞬时爆闪</text>
+  <text x="794" y="170" text-anchor="middle" font-size="8.9" fill="#142747">投影绑定破防目标骨骼，实时显隐</text>
+  <text x="794" y="188" text-anchor="middle" font-size="8.9" fill="#056b5c">左下 Key_R / Key_T 双药液面填充槽</text>
+  <text x="794" y="208" text-anchor="middle" font-size="8.8" fill="#4f607a">键鼠与手柄图标按输入源自动切换</text>
+
+  <!-- Bottom-Left Panel: Niagara VFX Pipeline & Lifecycle -->
+  <rect x="14" y="256" width="478" height="145" rx="10" fill="#edf8f5" stroke="#b7dcd3"/>
+  <text x="253" y="278" text-anchor="middle" font-size="11.2" font-weight="700" fill="#056b5c">② Niagara 战斗特效分层与生命周期回收</text>
+
+  <rect x="28" y="290" width="222" height="98" rx="7" fill="#fff" stroke="#9dd2c5"/>
+  <text x="139" y="310" text-anchor="middle" font-size="9.8" font-weight="700" fill="#056b5c">材质与骨骼采样驱动</text>
+  <text x="139" y="328" text-anchor="middle" font-size="9.0" fill="#142747">水墨、尘烟、碎岩与折射气浪组合</text>
+  <text x="139" y="346" text-anchor="middle" font-size="8.9" fill="#4f607a">曲线控制缩放、透明度与消散节奏</text>
+  <text x="139" y="364" text-anchor="middle" font-size="8.9" fill="#4f607a">喝药粒子直接采样 UpperBody 体表</text>
+  <text x="139" y="380" text-anchor="middle" font-size="8.7" fill="#056b5c">与蒙太奇通知窗同步精准起止</text>
+
+  <rect x="262" y="290" width="216" height="98" rx="7" fill="#e2f6f1" stroke="#056b5c"/>
+  <text x="370" y="310" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0e5b50">通道隔离与瞬时清理</text>
+  <text x="370" y="328" text-anchor="middle" font-size="9.0" fill="#142747">拳套风压与拳风互斥，防双重叠加</text>
+  <text x="370" y="346" text-anchor="middle" font-size="8.9" fill="#142747">手部闪光、震地与受击独立分通道</text>
+  <text x="370" y="364" text-anchor="middle" font-size="8.9" fill="#5236b8">收招或受击打断自动停播并回收</text>
+  <text x="370" y="380" text-anchor="middle" font-size="8.7" fill="#0e5b50">高频连招切换下保持场景零残留</text>
+
+  <!-- Bottom-Right Panel: UPBZM6PrewarmSubsystem & GC Safety -->
+  <rect x="508" y="256" width="438" height="145" rx="10" fill="#f3f0ff" stroke="#7c5ce6"/>
+  <text x="727" y="278" text-anchor="middle" font-size="11.2" font-weight="700" fill="#5236b8">③ UPBZM6PrewarmSubsystem 开局预热与 GC 安全</text>
+
+  <rect x="522" y="290" width="206" height="98" rx="7" fill="#fff" stroke="#7c5ce6"/>
+  <text x="625" y="310" text-anchor="middle" font-size="9.8" font-weight="700" fill="#5236b8">开局一次预热 · 消除首帧卡顿</text>
+  <text x="625" y="328" text-anchor="middle" font-size="9.0" fill="#142747">进图阶段预编译 Niagara 与材质</text>
+  <text x="625" y="346" text-anchor="middle" font-size="9.0" fill="#5236b8">提前暖机喝药与双武装特效管线</text>
+  <text x="625" y="364" text-anchor="middle" font-size="8.9" fill="#4f607a">首次蓄力挥斧与出拳帧率平稳</text>
+  <text x="625" y="380" text-anchor="middle" font-size="8.7" fill="#056b5c">预热完成即释放临时测试组件</text>
+
+  <rect x="740" y="290" width="192" height="98" rx="7" fill="#eaf1ff" stroke="#2049b8"/>
+  <text x="836" y="310" text-anchor="middle" font-size="9.8" font-weight="700" fill="#163a97">Transient 强引用与 GC 安全</text>
+  <text x="836" y="328" text-anchor="middle" font-size="9.0" fill="#142747">预热资产句柄纳入 GC 统一托管</text>
+  <text x="836" y="346" text-anchor="middle" font-size="8.9" fill="#2049b8">动态 UI 控件统一 Transient 声明</text>
+  <text x="836" y="364" text-anchor="middle" font-size="8.9" fill="#4f607a">切图与退出 PIE 自动解绑委托</text>
+  <text x="836" y="380" text-anchor="middle" font-size="8.7" fill="#056b5c">杜绝悬空指针与重复创建泄漏</text>
+</svg>
+      </div>
+    </div>
+
+    <figure class="ue" style="margin-top:16px;">
+      <button type="button" class="photo">
+        <img src="media/ue_m6_vfx_niagara.png" alt="UE 5.8 编辑器实拍：Niagara 编辑器中的铁狂拳套拳风粒子系统（NS_PBZ_M6_QuanTao_PunchWave），展示空气折射球与风纹发射器结构">
+      </button>
+      <figcaption><strong>UE 5.8 编辑器 · <code>NS_PBZ_M6_QuanTao_PunchWave</code>：</strong>多渲染器 Niagara 粒子把空气折射、风纹与尘灰拆层控制，既保证远程拳风辨识度，也不遮挡近战受击轮廓。</figcaption>
+    </figure>
+
+    <details class="source" id="src-prewarm">
+      <summary>PBZM6PrewarmSubsystem.cpp · 开局分帧加载材质/粒子/武器网格与探针 GC 回收</summary>
+      <div class="filepath">CodePBZ/UnrealProject/Source/CodePBZ/Core/PBZM6PrewarmSubsystem.cpp · PollLoads &amp; ReleaseProbes</div>
+      <pre><code class="language-cpp">// Triggered in APBZCombatGameMode::BeginPlay() so first-cast charge flashes &amp; waves never hitch:
+// 1. RegisterCatalog() queues PrewarmAssets, WeaponMesh / SecondaryRuntimeSkeletalMesh, and OverrideMaterials.
+// 2. PollLoads() &amp; PollRenderResources() compile MIC GameThreadShaderMaps &amp; tick transient Niagara probes.
+// 3. On completion, ReleaseProbes() destroys temporary probe components cleanly for GC safety.</code></pre>
+    </details>
+  </section>
+
+  <!-- ==================== 06 架构要点与边界排查清单 ==================== -->
+  <section id="sec-summary">
+    <div class="num"><span>06</span> 架构要点、边界排查清单与模块速查</div>
+    <h2>最容易踩坑的 7 个战斗边界条件，以及对应的代码防线</h2>
+    <p>
+      把喝药、副武切换、蓄力变招与 HUD 拼在一起时，真正决定稳定性的往往不是正常路径，而是各种打断、抢帧和并发边界。下面列出 M6 开发中最值得复查的边界清单与对应核心类，方便在自己项目里复用时逐项核对。
+    </p>
+
+    <div class="data-table">
+      <table>
+        <thead>
+          <tr><th>边界场景 / 常见坑点</th><th>M6 的机制防线</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>喝药前摇被打断导致白扣药</strong></td><td>常态喝药把扣次与回血严格绑定在 <code>0.7372 s</code> 原子 <code>AnimNotify</code>（受击翻滚在 <code>0.2411 s</code>），此前打断零扣次</td></tr>
+          <tr><td><strong>喝药与双手武装互相覆盖副手显隐</strong></td><td><code>UPBZEquipmentComponent</code> 用来源名集合 <code>OffHandHideSources</code> / <code>MainWeaponDissolveSources</code> 做引用计数，所有来源都弹出后才恢复可见</td></tr>
+          <tr><td><strong>巨凶斧早于最小蓄力松手卡在举斧态</strong></td><td>记录待释放标志并在到达 <code>MinDuration (1.4319 s)</code> 时重采样自动释放 <code>Release1</code>，既不吞键也不锁死动作</td></tr>
+          <tr><td><strong>铁狂拳套近战与拳风同帧双倍触发</strong></td><td><code>Lv0</code> 跳帧只走 <code>Wind + Attack</code>，<code>Lv1 / Lv2</code> 只走 <code>PunchWave</code>，代码层互斥门控禁止两路并播</td></tr>
+          <tr><td><strong>影杀处决挥空刷暗源或重复处决</strong></td><td><code>+1</code> 暗源严格放在处决命中提交回调而非 <code>EndAbility</code>，同时加锁拦截对同一破防目标的重复触发</td></tr>
+          <tr><td><strong>受击打断后副武模型或特效残留</strong></td><td>技能 <code>EndAbility</code> 统一销毁主副运行时骨骼槽、清空瞬时粒子与速度修改栈，并还原常规主武材质溶解值</td></tr>
+          <tr><td><strong>冷启动首招卡顿或白闪提示晚出</strong></td><td><code>UPBZM6PrewarmSubsystem</code> 在关卡 <code>BeginPlay</code> 分帧编译材质/粒子/网格，就绪后立即销毁探针释放引用</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="data-table" style="margin-top:18px;">
+      <table>
+        <thead>
+          <tr><th>子系统</th><th>关键类 / 文件</th><th>核心职责速查</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>双槽喝药与曲线</td><td><code>UPBZMedicineComponent</code> · <code>PBZMedicineDataAsset.cpp</code></td><td><code>R/T</code> 槽路由、Lv0–6 曲线、<code>0.7372 s / 0.2411 s</code> 原子生效、药葫芦低血追疗与沸酒散持防抑制</td></tr>
+          <tr><td>影之武装与双网格</td><td><code>UPBZShaqiWeaponComponent</code> · <code>PBZGameplayAbility_ShaqiWeapon.cpp</code></td><td>主副双骨骼槽、进战双槽锁定、巨凶斧 <code>0.4×</code> 变速蓄力、拳套 <code>Lv0/1/2</code> 互斥与 <code>360° GuardPoint</code></td></tr>
+          <tr><td>两列战斗 HUD</td><td><code>UPBZCombatHUDWidget</code> · <code>PBZM6AssetBuilder.cpp</code></td><td><code>400px</code> 两列布局、<code>M_PBZ_UI_PureShaChi / ItemFill / CdBar / QTE*</code> 材质驱动与 <code>48×48</code> QTE 仲裁</td></tr>
+          <tr><td>开局资源预热</td><td><code>UPBZM6PrewarmSubsystem</code> · <code>PBZM6PrewarmSubsystem.cpp</code></td><td>分帧加载并预热材质着色器、Niagara 粒子与武器网格，完成后销毁探针保证 GC 安全</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout" style="margin-top:22px;">
+      <b>下一步：</b>往下滑可以直接在 <a href="#m6-sim">§07 交互式三模式模拟器</a> 里动手拖动时间与等级滑块，对照验证药葫芦/悲鸣药/沸酒散数值、巨凶斧变速升档阈值以及铁狂拳套 <code>Lv0/Lv1/Lv2</code> 窗口；也可以返回 <a href="../">教程系列总览</a> 回顾 M1–M5 的 3C、连招、拼刀、处决与群战 AI 实现。
+    </div>
+  </section>
+  <!-- ==================== 07 交互式 M6 机制模拟器 ==================== -->
+  <section id="m6-sim">
+    <div class="num"><span>07</span> 交互式 M6 三模式机制模拟器</div>
+    <h2>拖动时间与等级滑块，亲手验证喝药曲线、巨凶斧蓄力与铁狂拳套互斥窗口</h2>
+    <p>
+      下面的离线模拟器按 M6 源码里的实际常数编写，可以在三个机制间切换：① 对照 <code>PBZMedicineDataAsset.cpp</code> 验算四款药品的 Lv0–Lv6 治疗/增伤与沸酒散持防抑制；② 模拟<strong>巨凶斧</strong> <code>0.4×</code> 变速蓄力、<code>1.886 s</code> 蓝闪 / <code>2.825 s</code> 红闪、<code>FastCharge</code> 与 <code>SprintRelease2 @ 1.6 s</code>；③ 模拟<strong>铁狂拳套</strong> <code>A/AA/AAA</code> 三段 <code>Lv0/Lv1/Lv2</code> 互斥输出、<code>FistFocus</code> 免耗首拳与 <code>360° GuardPoint</code> 反击返暗源。
+    </p>
+
+    <div class="board">
+      <div class="figurehead">
+        <span>交互模拟器 · M6 喝药曲线 / 巨凶斧变速蓄力 / 铁狂拳套三态与 360° 招架演算器</span>
+        <small>公式对齐 PBZMedicineDataAsset.cpp · pbz_m6_charge_tracks.json · PBZGameplayAbility_ShaqiWeapon.cpp</small>
+      </div>
+      <div class="sim-box">
+        <div class="sim-controls">
+          <strong style="font-size:14px;color:var(--ink-2);">模拟模式：</strong>
+          <div class="sim-group" role="group" aria-label="选择 M6 模拟模式">
+            <button type="button" class="m6sim-mode" data-mode="medicine" aria-pressed="true">① 喝药 Lv0–6 与沸酒散抑制</button>
+            <button type="button" class="m6sim-mode" data-mode="axe" aria-pressed="false">② 巨凶斧 0.4× 变速蓄力 / 冲刺</button>
+            <button type="button" class="m6sim-mode" data-mode="quantao" aria-pressed="false">③ 铁狂拳套 Lv0/1/2 与 360° 招架</button>
+          </div>
+        </div>
+
+        <!-- Mode 1: Medicine Lv0-6 & FeiJiu -->
+        <div id="m6simMedPanel" style="display:grid;gap:12px;">
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">选择药品：</strong>
+            <div class="sim-group" role="group" aria-label="选择药品">
+              <button type="button" class="m6sim-med" data-med="Hulu" aria-pressed="true">药葫芦 Hulu</button>
+              <button type="button" class="m6sim-med" data-med="Medicine_Attack" aria-pressed="false">悲鸣药 Attack</button>
+              <button type="button" class="m6sim-med" data-med="FeiJiu" aria-pressed="false">沸酒散 FeiJiu</button>
+              <button type="button" class="m6sim-med" data-med="Medicine_Recover" aria-pressed="false">不尽水 Recover</button>
+            </div>
+            <button type="button" class="sim-toggle" id="m6simGuard" aria-pressed="false">模拟持防 / 破防状态（抑制沸酒散回气）</button>
+          </div>
+          <div class="sim-controls">
+            <label for="m6simMedLv" style="font-size:14px;color:var(--ink-2);font-weight:700;">药品等级：<code id="m6simMedLvVal">Lv3</code></label>
+            <input id="m6simMedLv" type="range" min="0" max="6" step="1" value="3" style="width:170px;">
+            <label for="m6simHpPct" style="font-size:14px;color:var(--ink-2);font-weight:700;">当前血量：<code id="m6simHpPctVal">18%</code>（基准 MaxHP 850）</label>
+            <input id="m6simHpPct" type="range" min="5" max="100" step="1" value="18" style="width:180px;">
+          </div>
+        </div>
+
+        <!-- Mode 2: BrutalAxe 0.4x Variable-Rate Charge / FastCharge / Sprint -->
+        <div id="m6simAxePanel" style="display:none;gap:12px;">
+          <div class="sim-controls">
+            <label for="m6simAxeTime" style="font-size:14px;color:var(--ink-2);font-weight:700;">按住蓄力输入时长：<code id="m6simAxeTimeVal">2.70 s</code></label>
+            <input id="m6simAxeTime" type="range" min="0.20" max="3.60" step="0.01" value="2.70" style="width:220px;">
+            <button type="button" class="sim-toggle" id="m6simAxeFast" aria-pressed="false">启用 FastCharge 加速</button>
+            <button type="button" class="sim-toggle" id="m6simAxeSprint" aria-pressed="false">疾跑起手 SprintCharge</button>
+          </div>
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">快速踩点：</strong>
+            <div class="sim-group" role="group" aria-label="巨凶斧蓄力预设">
+              <button type="button" class="m6sim-axe-preset" data-t="0.75">弹反帧 0.75s</button>
+              <button type="button" class="m6sim-axe-preset" data-t="1.40">Min 1.40s</button>
+              <button type="button" class="m6sim-axe-preset" data-t="1.90">蓝闪 1.90s</button>
+              <button type="button" class="m6sim-axe-preset" data-t="2.70">普通 2.70s</button>
+              <button type="button" class="m6sim-axe-preset" data-t="2.85">红闪 2.85s</button>
+              <button type="button" class="m6sim-axe-preset" data-t="3.46">满蓄强释 3.46s</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode 3: TieKuangQuanTao Lv0/Lv1/Lv2 PerfectTime + FistFocus + GuardPoint -->
+        <div id="m6simQtPanel" style="display:none;gap:12px;">
+          <div class="sim-controls">
+            <strong style="font-size:14px;color:var(--ink-2);">连招段位：</strong>
+            <div class="sim-group" role="group" aria-label="铁狂拳套段位">
+              <button type="button" class="m6sim-qt-step" data-step="A" aria-pressed="true">第 1 段 Charge_A</button>
+              <button type="button" class="m6sim-qt-step" data-step="AA" aria-pressed="false">第 2 段 Charge_AA</button>
+              <button type="button" class="m6sim-qt-step" data-step="AAA" aria-pressed="false">第 3 段 Charge_AAA</button>
+            </div>
+            <button type="button" class="sim-toggle" id="m6simQtFocus" aria-pressed="false">满层 FistFocus（免费首拳）</button>
+            <button type="button" class="sim-toggle" id="m6simQtGp" aria-pressed="false">触发 360° GuardPoint 受击招架</button>
+          </div>
+          <div class="sim-controls">
+            <label for="m6simQtTime" style="font-size:14px;color:var(--ink-2);font-weight:700;">松手时间（段内轴秒）：<code id="m6simQtTimeVal">0.290 s</code></label>
+            <input id="m6simQtTime" type="range" min="0.05" max="0.95" step="0.005" value="0.290" style="width:220px;">
+            <div class="sim-group" role="group" aria-label="铁狂拳套松手预设">
+              <button type="button" class="m6sim-qt-preset" data-kind="lv0">Lv0 轻点跳帧</button>
+              <button type="button" class="m6sim-qt-preset" data-kind="lv2">Lv2 完美白闪</button>
+              <button type="button" class="m6sim-qt-preset" data-kind="lv1">Lv1 持续长按</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sim-output" aria-live="polite">
+          <div id="m6simOutcome" style="font-weight:800;font-size:16.5px;color:var(--ink);"></div>
+          <p id="m6simExplain" style="margin:6px 0 8px;color:var(--ink-2);"></p>
+          <div id="m6simDetail" class="mono" style="font-size:13px;color:var(--dim);margin-bottom:10px;"></div>
+          <div id="m6simPills" class="sim-pills"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CodePBZ 图解教程系列 · M6（双快捷栏喝药、影之武装与两列战斗 HUD）· UE 5.8</span>
+  <span style="display:flex;gap:18px;">
+    <a href="../m5/">← 上一篇：M5 状态树 AI 与群战导演教程</a>
+    <a href="../">返回教程系列总览</a>
+  </span>
+</footer>
+
+<dialog id="viewer" aria-label="图片放大查看">
+  <div class="dbar">
+    <span id="pictureName">截图预览</span>
+    <button type="button" id="zoom">原图大小</button>
+    <button type="button" id="dismiss">关闭</button>
+  </div>
+  <div id="photoHolder"></div>
+</dialog>
+
+<dialog id="finder" aria-label="章节与代码搜索">
+  <div class="finder-head">
+    <input id="findKey" type="search" placeholder="搜索章节、参数、Tag、Niagara、HUD 或 C++ 源码关键词…">
+    <button type="button" class="pill-btn" id="findClose">关闭</button>
+  </div>
+  <div id="findMatches" class="finder-status"></div>
+  <div id="findResults" class="finder-list"></div>
+</dialog>
+
+<script src="../shared/tutorial.js"></script>
+<script>
+(() => {
+  const sim = document.getElementById('m6-sim');
+  if (!sim) return;
+  const byId = (id) => document.getElementById(id);
+
+  const MED = {
+    Hulu: {
+      name: '药葫芦 (Hulu)',
+      charges: [2, 2, 2, 3, 3, 3, 4],
+      dust: [0, 2000, 3000, 4000, 5000, 6000, 7000],
+      baseHeal: [0.40, 0.40, 0.45, 0.45, 0.45, 0.50, 0.50],
+      lowBonus: [0.00, 0.00, 0.00, 0.10, 0.10, 0.10, 0.15]
+    },
+    Medicine_Attack: {
+      name: '悲鸣药 (Medicine_Attack)',
+      charges: [2, 2, 2, 3, 3, 3, 4],
+      dust: [0, 3600, 5400, 7200, 9000, 10800, 12600],
+      baseHeal: [0.20, 0.20, 0.30, 0.30, 0.30, 0.40, 0.40],
+      atkBonus: [0.10, 0.10, 0.10, 0.20, 0.20, 0.20, 0.20],
+      dur: [30, 30, 30, 30, 30, 30, 40]
+    },
+    FeiJiu: {
+      name: '沸酒散 (FeiJiu)',
+      charges: [2, 2, 2, 3, 3, 3, 4],
+      dust: [0, 2800, 4200, 5600, 7000, 8400, 9800],
+      shachiTick: [0.015, 0.015, 0.015, 0.015, 0.015, 0.030, 0.030],
+      shachiDur: [15, 15, 20, 20, 20, 25, 25],
+      hotTotal: [0.30, 0.30, 0.30, 0.40, 0.40, 0.40, 0.50]
+    },
+    Medicine_Recover: {
+      name: '不尽水 (Medicine_Recover)',
+      charges: [1, 1, 1, 2, 2, 2, 3],
+      dust: [0, 2800, 4200, 5600, 7000, 8400, 9800],
+      baseHeal: [0.20, 0.20, 0.25, 0.25, 0.25, 0.30, 0.30]
+    }
+  };
+
+  const QT_STEPS = {
+    A:   { label: 'Charge_A',   pStart: 0.2057, pEnd: 0.3763, jump: 0.40, baseDmg: 320 },
+    AA:  { label: 'Charge_AA',  pStart: 0.3322, pEnd: 0.6149, jump: 0.64, baseDmg: 390 },
+    AAA: { label: 'Charge_AAA', pStart: 0.5836, pEnd: 0.7554, jump: 0.80, baseDmg: 500 }
+  };
+
+  const state = {
+    mode: 'medicine',
+    med: 'Hulu',
+    lv: 3,
+    hpPct: 18,
+    guard: false,
+    axeSec: 2.70,
+    axeFast: false,
+    axeSprint: false,
+    qtStep: 'A',
+    qtSec: 0.290,
+    qtFocus: false,
+    qtGp: false
+  };
+
+  const render = () => {
+    for (const b of sim.querySelectorAll('.m6sim-mode')) {
+      b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+    }
+    byId('m6simMedPanel').style.display = state.mode === 'medicine' ? 'grid' : 'none';
+    byId('m6simAxePanel').style.display = state.mode === 'axe' ? 'grid' : 'none';
+    byId('m6simQtPanel').style.display = state.mode === 'quantao' ? 'grid' : 'none';
+
+    for (const b of sim.querySelectorAll('.m6sim-med')) {
+      b.setAttribute('aria-pressed', String(b.dataset.med === state.med));
+    }
+    for (const b of sim.querySelectorAll('.m6sim-qt-step')) {
+      b.setAttribute('aria-pressed', String(b.dataset.step === state.qtStep));
+    }
+    byId('m6simGuard').setAttribute('aria-pressed', String(state.guard));
+    byId('m6simAxeFast').setAttribute('aria-pressed', String(state.axeFast));
+    byId('m6simAxeSprint').setAttribute('aria-pressed', String(state.axeSprint));
+    byId('m6simQtFocus').setAttribute('aria-pressed', String(state.qtFocus));
+    byId('m6simQtGp').setAttribute('aria-pressed', String(state.qtGp));
+
+    byId('m6simMedLvVal').textContent = `Lv${state.lv}`;
+    byId('m6simHpPctVal').textContent = `${state.hpPct}%`;
+    byId('m6simAxeTimeVal').textContent = `${state.axeSec.toFixed(2)} s`;
+    byId('m6simQtTimeVal').textContent = `${state.qtSec.toFixed(3)} s`;
+
+    let outcome = '';
+    let explain = '';
+    let detail = '';
+    const pills = [];
+
+    if (state.mode === 'medicine') {
+      const m = MED[state.med];
+      const lv = state.lv;
+      const maxHp = 850;
+      const maxShachi = 400;
+      const ch = m.charges[lv];
+      const dust = m.dust[lv];
+      if (state.med === 'Hulu') {
+        const base = m.baseHeal[lv];
+        const lowHit = state.hpPct <= 20 && m.lowBonus[lv] > 0;
+        const bonus = lowHit ? m.lowBonus[lv] : 0;
+        const total = base + bonus;
+        const hp = Math.round(maxHp * total);
+        outcome = `${m.name} Lv${lv} → 瞬回 ${Math.round(total * 100)}% MaxHP（+${hp} HP，${ch} 次）`;
+        explain = lowHit
+          ? `当前血量 ${state.hpPct}% ≤ 20% 且 Lv${lv} ≥ Lv3：UPBZMedicineHealExecCalc 触发低血追疗 +${Math.round(bonus * 100)}%，药效粒子沿角色 UpperBody 网格散逸。`
+          : `常规比例治疗 ${Math.round(base * 100)}% MaxHP。血量压至 ≤ 20% 且等级 ≥ Lv3 时会额外追加 10%–15% MaxHP 急救奶量。`;
+        detail = `MaxCharges = ${ch} | Dust = ${dust} | Base = ${(base * 100).toFixed(0)}% | LowHPBonus = ${(bonus * 100).toFixed(0)}% | Commit = 0.7372s (Move) / 0.2411s (InHitRoll)`;
+        pills.push(`<span class="badge teal">瞬回 +${hp} HP</span>`, `<span class="badge blue">次数 ${ch}</span>`,
+          lowHit ? `<span class="badge gold">低血追疗 +${Math.round(bonus * 100)}%</span>` : `<span class="badge">常规比例回血</span>`);
+      } else if (state.med === 'Medicine_Attack') {
+        const heal = m.baseHeal[lv];
+        const atk = m.atkBonus[lv];
+        const dur = m.dur[lv];
+        const hp = Math.round(maxHp * heal);
+        outcome = `${m.name} Lv${lv} → 瞬回 +${hp} HP + 增伤 +${Math.round(atk * 100)}%（${dur} s）`;
+        explain = `上槽 T 键爆发药：瞬时回复 ${Math.round(heal * 100)}% MaxHP，同时在 ${dur} 秒内叠加 +${Math.round(atk * 100)}% 造成伤害乘区。`;
+        detail = `MaxCharges = ${ch} | Dust = ${dust} | InstantHeal = ${(heal * 100).toFixed(0)}% | DealtDamageBonus = +${(atk * 100).toFixed(0)}% (${dur}s)`;
+        pills.push(`<span class="badge accent">增伤 +${Math.round(atk * 100)}%</span>`, `<span class="badge teal">瞬回 +${hp} HP</span>`, `<span class="badge blue">持续 ${dur}s</span>`);
+      } else if (state.med === 'FeiJiu') {
+        const rate = m.shachiTick[lv];
+        const dur = m.shachiDur[lv];
+        const hot = m.hotTotal[lv];
+        const perSec = Math.round(maxShachi * rate * 10);
+        const hotHp = Math.round(maxHp * hot);
+        outcome = `${m.name} Lv${lv} → ${state.guard ? '持防/破防态回气暂停（0 杀气/s）' : `回杀气 +${perSec}/s（${dur} s）`} + 5 s 缓回 +${hotHp} HP`;
+        explain = state.guard
+          ? `检测到持防或破防标签：GE_Medicine_Buff_06 通过 OngoingTagRequirements 暂停杀气回复（保留 5 秒生命缓回），鼓励主动进攻或精准弹反。`
+          : `非持防态下每 0.1 s 回复 ${(rate * 100).toFixed(1)}% 最大杀气（每秒 +${perSec}），并在 5 秒内平滑回复 ${Math.round(hot * 100)}% MaxHP。`;
+        detail = `MaxCharges = ${ch} | ShachiRegen = ${(rate * 100).toFixed(1)}%/0.1s (${dur}s, GuardBlocked=${state.guard}) | HealthHoT = ${(hot * 100).toFixed(0)}% / 5.0s`;
+        pills.push(state.guard ? `<span class="badge accent">持防抑制回气</span>` : `<span class="badge teal">回杀气 +${perSec}/s</span>`,
+          `<span class="badge blue">5s HoT +${hotHp} HP</span>`, `<span class="badge gold">持续 ${dur}s</span>`);
+      } else {
+        const heal = m.baseHeal[lv];
+        const hp = Math.round(maxHp * heal);
+        outcome = `${m.name} Lv${lv} → 瞬回 +${hp} HP（${ch} 次，空瓶击杀回 +1 次）`;
+        explain = `续航特化药瓶：瞬回 ${Math.round(heal * 100)}% MaxHP；余量归 0 时击杀任意敌人自动回充 +1 次，适合群战拉锯。`;
+        detail = `MaxCharges = ${ch} | Dust = ${dust} | InstantHeal = ${(heal * 100).toFixed(0)}% | RefillOnKillWhenEmpty = true`;
+        pills.push(`<span class="badge teal">瞬回 +${hp} HP</span>`, `<span class="badge gold">空瓶击杀 +1 次</span>`, `<span class="badge blue">次数 ${ch}</span>`);
+      }
+    } else if (state.mode === 'axe') {
+      const t = state.axeSec;
+      const inDeflect = !state.axeSprint && t >= 0.4641 && t <= 0.9281;
+      if (state.axeSprint) {
+        const reached = t >= 1.60;
+        outcome = reached
+          ? `冲刺蓄力达标（${t.toFixed(2)} s ≥ 1.60 s）→ SprintRelease2 冲阵重劈`
+          : `冲刺蓄力未满（${t.toFixed(2)} s < 1.60 s）→ 提前冲刺轻劈`;
+        explain = reached
+          ? `疾跑起手走独立 SprintCharge 时间轴，按满 1.60 s 直接衔接 SprintRelease2 重劈并附带 R=300 冲击波。`
+          : `早于 1.60 s 松手按短距冲刺劈砍结算；按满 1.60 s 即可触发完整 SprintRelease2。`;
+        detail = `Track = AM_PBZ_Shaqi_Axe_SprintCharge | Threshold = 1.600s | Hold = ${t.toFixed(2)}s | FastCharge = ${state.axeFast}`;
+        pills.push(reached ? `<span class="badge accent">SprintRelease2</span>` : `<span class="badge">冲刺提前释</span>`,
+          `<span class="badge blue">独立冲刺轴 1.6s</span>`, `<span class="badge teal">Lv3 霸体</span>`);
+      } else {
+        const scale = state.axeFast ? 0.78 : 1.0;
+        const tMin = 1.389 * scale;
+        const tBlue = 1.886 * scale;
+        const tRed = 2.825 * scale;
+        const tAuto = 3.454 * scale;
+        let tier = '';
+        let badge = 'blue';
+        let shock = '无震地';
+        let dmg = 420;
+        if (t < tMin) {
+          tier = '未达 MinDuration → 挂起至阈值出 Release1';
+          badge = '';
+          shock = '待释 Release1';
+          dmg = 420;
+          explain = `早于最小蓄力点（${tMin.toFixed(2)} s）松手会记为待释标记，到达 MinDuration 自动出 Release1，避免卡在举斧态。${inDeflect ? ' 当前处于 0.4641–0.9281 s DamageIgnoreBreak 弹反帧。' : ''}`;
+        } else if (t < tBlue) {
+          tier = '一档 Release1（基础重劈）';
+          badge = 'blue';
+          shock = '单段近战斩';
+          dmg = 460;
+          explain = `已过 MinDuration（${tMin.toFixed(2)} s）但尚未触发蓝闪升档（${tBlue.toFixed(2)} s），松手释放 1 段重劈。`;
+        } else if (t < tRed) {
+          tier = '二档 Release2（hand_r 蓝闪升档）';
+          badge = 'teal';
+          shock = 'R=300 冲击波';
+          dmg = 740;
+          explain = `跨过蓝闪节点（${tBlue.toFixed(2)} s）：右手触发蓝闪与 Prompt01 提示音。普通速率按 2.70 s 仍在 Release2，开启 FastCharge 才可提前跨入红闪 Release3。`;
+        } else {
+          const auto = t >= tAuto;
+          tier = auto ? '三档 Release3（满蓄强释 + 慢放震地）' : '三档 Release3（hand_r 红闪满档）';
+          badge = 'accent';
+          shock = 'R=500 震地';
+          dmg = 1075;
+          explain = `${auto ? `到达自动强释点（${tAuto.toFixed(2)} s）自动斩落` : `跨过红闪节点（${tRed.toFixed(2)} s）触发 hand_r 红闪与 Prompt02`}：Release3 带短促慢放与 R=500 震荡波，破防后可接 0 耗处决返 +1 暗源。`;
+        }
+        outcome = `${tier} · 参考伤害 ~${dmg}（${shock}）`;
+        detail = `Hold = ${t.toFixed(2)}s | Min=${tMin.toFixed(2)}s | Blue=${tBlue.toFixed(2)}s | Red=${tRed.toFixed(2)}s | Auto=${tAuto.toFixed(2)}s | Slowdown=0.4x | FastCharge=${state.axeFast}`;
+        pills.push(`<span class="badge ${badge}">${tier.split('（')[0]}</span>`, `<span class="badge gold">${shock}</span>`,
+          state.axeFast ? `<span class="badge accent">FastCharge 加速</span>` : `<span class="badge blue">0.4× 变速曲线</span>`);
+        if (inDeflect) pills.push(`<span class="badge teal">DamageIgnoreBreak 弹反帧</span>`);
+      }
+    } else {
+      const cfg = QT_STEPS[state.qtStep];
+      const t = state.qtSec;
+      if (state.qtGp) {
+        outcome = `360° GuardPoint 精准弹反 → Counter_01 反击（550 参考伤 · 返还 +1 暗源）`;
+        explain = `360° 防反窗内截获来袭攻击：切入无敌 Counter_01 爆发空气折射冲击波与弹反音，打出反击重拳、返还 +1 暗源并叠满 FistFocus（下一次起手免消耗）。晚帧受击则退化为 Block_L/R 常规格挡。`;
+        detail = `Phase = GuardPointCounter | Invulnerable = true | CounterDmg = 550 | SpiritShadowRefund = +1 | FistFocus = Max`;
+        pills.push(`<span class="badge accent">Counter_01 反击</span>`, `<span class="badge teal">返还 +1 暗源</span>`,
+          `<span class="badge gold">满层 FistFocus</span>`, `<span class="badge blue">空气折射波</span>`);
+      } else {
+        let lvl = 'Lv0';
+        let branch = '';
+        let badge = 'blue';
+        let mult = 0.85;
+        if (t < cfg.pStart) {
+          lvl = 'Lv0 轻点跳帧';
+          branch = '仅 Wind + Attack（不发 PunchWave）';
+          badge = 'blue';
+          mult = 0.80;
+          explain = `松手时间 ${t.toFixed(3)} s 早于 ${cfg.label} 完美窗起点（${cfg.pStart.toFixed(4)} s）：同轴跳至 AttackStartTime = ${cfg.jump.toFixed(2)} s，仅走近身 Wind + Attack 通道，不发 PunchWave。`;
+        } else if (t <= cfg.pEnd) {
+          lvl = 'Lv2 完美松手（PerfectTime）';
+          branch = '仅 1500×80×80 强化 PunchWave';
+          badge = 'gold';
+          mult = 1.25;
+          explain = `命中 ${cfg.label} 完美窗 [${cfg.pStart.toFixed(4)}, ${cfg.pEnd.toFixed(4)}] s：拳面触发 PowerUp_201 白闪 + Point 提示音 + Post_201（0.5 s），只走 (1500,80,80) 强化 PunchWave 通道并叠加 FistFocus（EnergyCharge_202）。`;
+        } else {
+          lvl = 'Lv1 持续长按';
+          branch = '仅 1500×80×80 标准 PunchWave + PreHit';
+          badge = 'teal';
+          mult = 1.00;
+          explain = `超过完美窗终点（${cfg.pEnd.toFixed(4)} s）自然释放：只走 (1500,80,80) 标准 PunchWave + PreHit 顿帧通道（不叠近身 Wind + Attack），并叠加 FistFocus（EnergyCharge_201）。`;
+        }
+        const focusMult = state.qtFocus ? 1.20 : 1.00;
+        const dmg = Math.round(cfg.baseDmg * mult * focusMult);
+        const costText = state.qtFocus ? '0 暗源（满层拳意免费首拳）' : '1 暗源（三连共享仅耗 1 点）';
+        outcome = `${cfg.label} · ${lvl} → 参考伤害 ${dmg} · ${costText}`;
+        detail = `Step = ${cfg.label} | Release = ${t.toFixed(3)}s | Perfect = [${cfg.pStart.toFixed(4)}, ${cfg.pEnd.toFixed(4)}]s | Jump = ${cfg.jump.toFixed(2)}s | Branch = ${branch}`;
+        pills.push(`<span class="badge ${badge}">${lvl}</span>`, `<span class="badge teal">${branch}</span>`,
+          `<span class="badge blue">${costText}</span>`);
+        if (state.qtFocus) pills.push(`<span class="badge accent">FistFocus +20% 跨招增幅</span>`);
+      }
+    }
+
+    byId('m6simOutcome').textContent = outcome;
+    byId('m6simExplain').textContent = explain;
+    byId('m6simDetail').textContent = detail;
+    byId('m6simPills').innerHTML = pills.join('');
+  };
+
+  for (const b of sim.querySelectorAll('.m6sim-mode')) {
+    b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); });
+  }
+  for (const b of sim.querySelectorAll('.m6sim-med')) {
+    b.addEventListener('click', () => { state.med = b.dataset.med; render(); });
+  }
+  byId('m6simGuard').addEventListener('click', () => { state.guard = !state.guard; render(); });
+  byId('m6simMedLv').addEventListener('input', (e) => { state.lv = Number(e.target.value); render(); });
+  byId('m6simHpPct').addEventListener('input', (e) => { state.hpPct = Number(e.target.value); render(); });
+
+  byId('m6simAxeTime').addEventListener('input', (e) => { state.axeSec = Number(e.target.value); render(); });
+  byId('m6simAxeFast').addEventListener('click', () => { state.axeFast = !state.axeFast; render(); });
+  byId('m6simAxeSprint').addEventListener('click', () => { state.axeSprint = !state.axeSprint; render(); });
+  for (const b of sim.querySelectorAll('.m6sim-axe-preset')) {
+    b.addEventListener('click', () => {
+      state.axeSec = Number(b.dataset.t);
+      byId('m6simAxeTime').value = String(state.axeSec);
+      render();
+    });
+  }
+
+  for (const b of sim.querySelectorAll('.m6sim-qt-step')) {
+    b.addEventListener('click', () => {
+      state.qtStep = b.dataset.step;
+      const cfg = QT_STEPS[state.qtStep];
+      state.qtSec = Number(((cfg.pStart + cfg.pEnd) / 2).toFixed(3));
+      byId('m6simQtTime').value = String(state.qtSec);
+      render();
+    });
+  }
+  byId('m6simQtTime').addEventListener('input', (e) => { state.qtSec = Number(e.target.value); render(); });
+  byId('m6simQtFocus').addEventListener('click', () => { state.qtFocus = !state.qtFocus; render(); });
+  byId('m6simQtGp').addEventListener('click', () => { state.qtGp = !state.qtGp; render(); });
+  for (const b of sim.querySelectorAll('.m6sim-qt-preset')) {
+    b.addEventListener('click', () => {
+      const cfg = QT_STEPS[state.qtStep];
+      if (b.dataset.kind === 'lv0') state.qtSec = Number(Math.max(0.08, cfg.pStart - 0.08).toFixed(3));
+      else if (b.dataset.kind === 'lv2') state.qtSec = Number(((cfg.pStart + cfg.pEnd) / 2).toFixed(3));
+      else state.qtSec = Number(Math.min(0.92, cfg.pEnd + 0.12).toFixed(3));
+      byId('m6simQtTime').value = String(state.qtSec);
+      render();
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

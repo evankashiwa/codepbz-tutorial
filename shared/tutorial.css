@@ -128,6 +128,28 @@ nav.top-nav a[aria-current], nav.top-nav a:hover, nav.top-nav button.nav-btn:hov
 }
 .pill-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--sky); }
 .pill-btn kbd { font-size: 11px; padding: 1px 5px; }
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--weak);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.lang-switch:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--sky);
+  text-decoration: none;
+}
 
 /* Intro hero */
 .intro {
@@ -465,6 +487,32 @@ pre code .tok-num { color: #f78c6c; }
 pre code .tok-mac { color: #fb923c; font-weight: 600; }
 pre code .tok-pre { color: #93c5fd; }
 
+.code-wrap { position: relative; margin: 0 0 12px; }
+.code-wrap > pre { margin: 0; padding-right: 76px; }
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 1;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(190, 208, 236, 0.32);
+  background: rgba(20, 38, 68, 0.9);
+  color: #dbe8ff;
+  font: 600 12px/1.4 var(--mono);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.code-copy:hover {
+  background: var(--blue);
+  border-color: #7ea3ff;
+  color: #fff;
+}
+.code-copy.copied {
+  background: var(--teal);
+  border-color: #5eead4;
+  color: #fff;
+}
+
 /* Video Demo Stage & Controls */
 .video-board {
   border: 1px solid #c9d6ea;
@@ -740,6 +788,68 @@ footer {
   flex-wrap: wrap;
 }
 
+/* English (lang="en") typography, nav spacing & UI overrides — zero impact on Chinese pages */
+html:lang(en) {
+  --mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+html:lang(en) body {
+  font: 16px/1.68 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+html:lang(en) h1 {
+  font-size: clamp(30px, 3.1vw, 44px);
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+}
+html:lang(en) h2 {
+  font-size: clamp(23px, 2.25vw, 31px);
+  line-height: 1.26;
+  letter-spacing: -0.02em;
+}
+html:lang(en) h3 {
+  font-size: 20px;
+  line-height: 1.38;
+  letter-spacing: -0.015em;
+}
+html:lang(en) h4 { line-height: 1.4; }
+html:lang(en) .lead { font-size: 17px; line-height: 1.68; max-width: 52em; }
+html:lang(en) .callout { font-size: 15px; line-height: 1.65; }
+html:lang(en) .card p { line-height: 1.6; }
+html:lang(en) figcaption, html:lang(en) .aside { line-height: 1.58; }
+html:lang(en) code, html:lang(en) kbd { hyphens: none; overflow-wrap: break-word; }
+html:lang(en) .photo:after { content: '⤢  Zoom'; }
+
+html:lang(en) .bar { gap: 12px; }
+html:lang(en) .brand {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16.5px;
+  letter-spacing: -0.01em;
+  gap: 8px;
+}
+html:lang(en) .brand span.sub { font-size: 12.5px; padding-left: 8px; }
+html:lang(en) nav.top-nav { gap: 13px; min-width: 0; }
+html:lang(en) nav.top-nav a, html:lang(en) nav.top-nav button.nav-btn { font-size: 13.5px; }
+html:lang(en) .nav-tools { gap: 6px; }
+html:lang(en) .pill-btn { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+html:lang(en) .lang-switch { padding: 5px 10px; font-size: 13px; }
+html:lang(en) .deck-play { min-width: 5.1em; white-space: nowrap; }
+
+@media (min-width: 901px) {
+  html:lang(en) .flowgrid { gap: 22px; }
+  html:lang(en) .flowgrid > div + div:before { left: -19px; }
+}
+html:lang(en) .flowgrid b { font-size: 15.5px; line-height: 1.32; }
+html:lang(en) .flowgrid span { font-size: 14px; line-height: 1.55; hyphens: auto; }
+html:lang(en) .data-table th, html:lang(en) .data-table td { line-height: 1.55; }
+html:lang(en) .data-table thead th { white-space: normal; }
+html:lang(en) .arch-svg svg {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html:lang(en) footer { line-height: 1.55; }
+
+@media (max-width: 1120px) {
+  html:lang(en) .brand span.sub { display: none; }
+}
 @media (max-width: 900px) {
   .intro, .spread, .ue-grid, .card-grid, .card-grid.cols-2, .hub-grid, .sim-output {
     grid-template-columns: 1fr;
@@ -754,6 +864,6 @@ footer {
   .brand span.sub { display: none; }
 }
 @media print {
-  header.topbar, .nav-tools, .photo:after, .video-deck { display: none; }
+  header.topbar, .nav-tools, .lang-switch, .code-copy, .photo:after, .video-deck { display: none; }
   section { break-inside: avoid; }
 }

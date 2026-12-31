@@ -24,6 +24,7 @@
       <a href="m3/">M3 教程</a>
       <a href="m4/">M4 教程</a>
       <a href="m5/">M5 教程</a>
+      <a href="m6/">M6 教程</a>
     </nav>
     <div class="nav-tools">
       <button type="button" class="pill-btn" id="findOpen">搜索 <kbd>Ctrl K</kbd></button>
@@ -43,9 +44,9 @@
         每篇教程均配有 <strong>插件使用解析</strong>、<strong>UE 编辑器与数据资产配置实拍</strong>、<strong>3D Debug 可视化录屏</strong>，以及<strong>对应 C++ 源码摘录</strong>。
       </p>
       <div class="hero-meta">
-        <span class="chip accent">M1 – M5 全部已发布 · 3C / 连招 / 拼刀 / 处决 / 状态树 AI 与群战导演</span>
-        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / StateTree / CommonUI</span>
-        <span class="chip teal">全部 5 篇统一规格 · M4 与 M5 保留实机同步音效</span>
+        <span class="chip accent">M1 – M6 全部已发布 · 3C / 连招 / 拼刀 / 处决 / 群战 AI / 喝药与影之武装</span>
+        <span class="chip blue">UE 5.8 · PoseSearch / GAS / MotionWarping / StateTree / Niagara / CommonUI</span>
+        <span class="chip teal">全部 6 篇统一规格 · M4–M6 保留实机同步音效</span>
       </div>
       <div class="cfg-index">
         <b>快速入口：</b>
@@ -54,8 +55,8 @@
         <a href="m3/">M3 拼刀与鬼步图解 →</a>
         <a href="m4/">M4 受击霸体与斜坡处决图解 →</a>
         <a href="m5/">M5 状态树 AI 与群战导演图解 →</a>
-        <a href="m5/#demo-director-debug">进攻令牌与外圈占位 3D Debug</a>
-        <a href="m5/#m5-sim">令牌、张力与围殴分类模拟器</a>
+        <a href="m6/">M6 喝药与影之武装图解 →</a>
+        <a href="m6/#m6-sim">M6 喝药曲线 / 巨凶斧变速蓄力 / 铁狂拳套招架模拟器</a>
       </div>
     </div>
     <div>
@@ -71,7 +72,7 @@
   <section id="roadmap">
     <div class="num"><span>SERIES</span> 里程碑路线与章节入口</div>
     <h2>按里程碑逐步拆解战斗系统架构</h2>
-    <p>本系列按 CodePBZ 的开发里程碑顺序编写，所有页面共享同一套视觉排版、交互播放器与验证流程，确保从 M1 到 M5 阅读体验完全一致。</p>
+    <p>本系列按 CodePBZ 的开发里程碑顺序编写，所有页面共享同一套视觉排版、交互播放器与验证流程，确保从 M1 到 M6 阅读体验完全一致。</p>
 
     <div class="hub-grid">
       <article class="hub-card active">
@@ -133,6 +134,18 @@
         </p>
         <a class="hub-cta" href="m5/">打开 M5 完整图解教程 →</a>
       </article>
+
+      <article class="hub-card active">
+        <div class="hero-meta" style="margin-top:0;">
+          <span class="badge teal">已发布 · 可在线阅读</span>
+          <span class="badge">M6</span>
+        </div>
+        <h3 style="margin:4px 0;">M6：双快捷栏喝药、影之武装与两列战斗 HUD</h3>
+        <p style="font-size:15px;color:#405572;">
+          拆解双快捷栏四款药品（<code>R</code>/<code>T</code>：药葫芦 <code>Hulu</code> 低血 <code>≤20%</code> 追加疗、悲鸣药 <code>Medicine_Attack</code> 增伤、沸酒散 <code>FeiJiu</code> 高速回气与持防抑制、不尽水 <code>Medicine_Recover</code> 空瓶击杀回充）、<code>0.7372 s</code> 常态与 <code>0.2411 s</code> 受击翻滚原子扣次、站立 <code>IdleOverride</code> 与移动 <code>LeftArmOverride</code> 上身遮罩动态切换，以及角色 <code>UpperBody</code> 体表采样药效；独立于杀气的暗源 <code>SpiritShadow (4→6)</code> 资源、双骨骼网格显隐所有权栈与 <code>CharacterState.InCombat</code> 战中双槽锁定（<code>[巨凶斧, 铁狂拳套]</code>、<code>0.25 s</code> <code>ChangeShaChiWeapon</code> 切武弧与破防 0 耗影杀处决）；<strong>巨凶斧</strong> <code>0.4×</code> 变速蓄力曲线（<code>hand_r</code> <code>1.886 s</code> 蓝闪 / <code>2.825 s</code> 红闪升档、<code>SprintCharge → SprintRelease2 @ 1.6 s</code> 与 <code>Release3</code> 慢放 <code>R=500</code> 震地）、<strong>铁狂拳套</strong>双臂配对挂接（<code>lowerarm_l/r</code>）三态蓄力（<code>Lv0</code> 跳帧近战、<code>Lv1</code>/<code>Lv2</code> 互斥 <code>(1500,80,80)</code> 穿透拳风、<code>FistFocus</code> 拳意与 <code>360° GuardPoint</code> 招架返 <code>+1</code> 暗源），以及两列 CommonUI 战斗 HUD、破防交互提示与 <code>UPBZM6PrewarmSubsystem</code> 开局预热机制（含 5 段有声实机视频、8 张 UE 5.8 编辑器实拍、7 幅架构 SVG 与三模式交互模拟器）。
+        </p>
+        <a class="hub-cta" href="m6/">打开 M6 完整图解教程 →</a>
+      </article>
     </div>
   </section>
 
@@ -172,6 +185,7 @@
     <a href="m3/">阅读 M3 教程 →</a>
     <a href="m4/">阅读 M4 教程 →</a>
     <a href="m5/">阅读 M5 教程 →</a>
+    <a href="m6/">阅读 M6 教程 →</a>
   </span>
 </footer>
 
